@@ -86,7 +86,13 @@ button.c:hover{box-shadow:inset 0 0 0 2px var(--gold)}
 .stage{position:relative;border-radius:12px;overflow:hidden;background:#07050a;width:100%;max-width:640px}
 .stage svg{width:100%;height:auto;display:block}
 .stage .ghost{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transform-origin:50% 55%}
-.ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:640px;margin-top:10px}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:640px;margin-top:10px}
+.ctl .u{grid-column:1/-1;min-height:44px;font-size:15px}
+.face{position:absolute;inset:0;transform:rotate(var(--r));pointer-events:none}
+.face::before{content:'';position:absolute;left:50%;top:-3px;transform:translateX(-50%);border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid var(--gold);filter:drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1px #000)}
+.board .me svg{width:76%;height:76%;margin-top:14%}
+button.c.trip{cursor:pointer}
+button.c.trip:hover{box-shadow:inset 0 0 0 2px var(--gold)}
 .ctl button{min-height:56px;font-size:17px}
 .ctl .go{background:var(--acc);border-color:var(--acc);color:#22100b;font-weight:700}
 .pgrid .map .board{max-width:360px}
@@ -465,7 +471,17 @@ const waiting = p => isCpu(p) || (S.vs === 'online' && S.net && p !== S.net.me);
 function apply(a) {
   const p = S.cur, e = S.exp[p], M = S.modal;
   switch (a.k) {
-    case 'move': if (M || e.done) return false; e.dir = a.d; doMove(a.d); return true;
+    case 'move': if (M || e.done) return false; if (!a.s) e.dir = a.d; doMove(a.d); return true;
+    case 'path': {
+      // 地図で選んだ通過済みのマスへ、わかっている安全なマスを通って歩く（1つの行動として扱う）
+      if (M || e.done) return false;
+      const f0 = e.fl;
+      for (const dd of a.ds) {
+        if (S.scr !== 'play' || S.cur !== p || S.modal || e.done || e.fl !== f0) break;
+        e.dir = dd; doMove(dd);
+      }
+      return true;
+    }
     case 'turn':
       if (M || e.done) return false;
       e.dir = (a.t === 'R' ? RIGHT : a.t === 'L' ? LEFT : BACK)[e.dir ?? 0];
@@ -526,7 +542,8 @@ function apply(a) {
 // 行動を短い文字列にして送る： m2 / f35 / r4 / z1 / e / o / s / q / x
 const ACODE = {flee:'e', open:'o', skip:'s', map:'q', give:'x'};
 function encA(a) {
-  if (a.k === 'move') return 'm' + a.d;
+  if (a.k === 'move') return (a.s ? 'w' : 'm') + a.d;
+  if (a.k === 'path') return 'p' + a.ds.join('');
   if (a.k === 'fight') return 'f' + a.a + a.b;
   if (a.k === 'reroll') return 'r' + a.a;
   if (a.k === 'finish') return 'z' + DROPS.indexOf(a.g);
@@ -536,6 +553,8 @@ function encA(a) {
 function decA(t) {
   if (typeof t !== 'string') return null;
   if (/^t[LRB]$/.test(t)) return {k:'turn', t:t[1]};
+  if (/^w[0-3]$/.test(t)) return {k:'move', d:+t[1], s:1};
+  if (/^p[0-3]{1,144}$/.test(t)) return {k:'path', ds:[...t.slice(1)].map(Number)};
   const m = /^(?:m([0-3])|f([1-6])([1-6])|r([1-6])|z([0-3])|([eosqx]))$/.exec(t);
   if (!m) return null;
   if (m[1]) return {k:'move', d:+m[1]};
@@ -591,6 +610,7 @@ function decD(o) {
   return check(d).length ? null : d;
 }
 let room = null, groom = null, netState = 'idle', netKind = '';
+const PROTO = 2;   // やり取りの形式。変えたら上げる
 // Claudeのページで開いたときは room、それ以外（GitHub Pages など）は PeerJS でスマホ同士を直接つなぐ
 function loadPeerJs() {
   return new Promise((ok, ng) => {
@@ -675,7 +695,7 @@ function netPhase() { return S.scr === 'lobby' ? 'lobby' : S.scr === 'build' ? '
 function netPush() {
   if (!groom || S.vs !== 'online') return;
   const n = S.net, log = n.log.slice(-200);
-  groom.presence({bd: {g:n.code, r:n.round, s:n.me, nm:S.names[n.me], lv:S.lv, mode:S.mode, ph:netPhase(),
+  groom.presence({bd: {v:PROTO, g:n.code, r:n.round, s:n.me, nm:S.names[n.me], lv:S.lv, mode:S.mode, ph:netPhase(),
     dun: n.ready ? encD(S.dun[n.me]) : null, b: n.log.length - log.length, a: log}}).catch(() => {});
 }
 function netPeers(peers) {
@@ -687,6 +707,8 @@ function netPeers(peers) {
   n.oppSeen = !!opp;
   if (!opp) { if (was) render(); return; }
   const o = opp.presence.bd;
+  if (o.v !== PROTO) { n.err = (o.v || 0) < PROTO ? '相手のページが古い版です。2人ともページを開き直してください。' : 'このページが古い版です。ページを開き直してください。'; return render(); }
+  if (n.err && n.err.includes('古い版')) n.err = '';
   if (typeof o.nm === 'string' && o.nm.trim()) S.names[them] = o.nm.replace(/[\u0000-\u001f]/g, '').slice(0, 10);
   if (n.me === 1 && (S.scr === 'lobby' || S.scr === 'build') && [1, 2, 3].includes(o.lv)) { S.lv = o.lv; S.mode = o.mode === 'step' ? 'step' : 'cont'; }
   if (S.scr === 'lobby') { S.scr = 'build'; S.bld = n.me; }
@@ -944,6 +966,7 @@ function board(d, f, mode, e) {
   const vis = new Set((e ? e.path : []).filter(q => q[0] === f).map(q => q[1]));
   const adj = {};
   if (mode === 'play' && e.fl === f) for (let k = 0; k < 4; k++) { const m = nb(f, e.i, k); if (m >= 0) adj[m] = k; }
+  const trips = mode === 'play' && e.fl === f ? tripTargets(e, d) : new Set();
   const marks = new Set();
   if (mode === 'build' || mode === 'reveal') {
     if (f === 1) d.c[0].forEach(x => { if (x && x.t === 'pit' && x.land >= 0) marks.add(x.land); });
@@ -967,10 +990,14 @@ function board(d, f, mode, e) {
     }
     if (vis.has(i)) cls += ' trail';
     if (marks.has(i)) cls += ' mark';
-    if (e && mode !== 'build' && e.fl === f && e.i === i) inner += `<span class="me">${SP.hero}</span>`;
+    if (e && mode !== 'build' && e.fl === f && e.i === i) {
+      inner += `<span class="me">${SP.hero}</span>`;
+      if (mode === 'play' || mode === 'watch') inner += `<span class="face" style="--r:${[0, 180, 270, 90][e.dir ?? 0]}deg"></span>`;
+    }
     const lab = nm(f, i);
     if (mode === 'build') h += `<button class="${cls}" data-f="${f}" data-i="${i}" aria-label="${lab}">${inner}</button>`;
     else if (mode === 'play' && i in adj) h += `<button class="${cls} adj" data-dir="${adj[i]}" aria-label="${lab}へ進む">${inner}</button>`;
+    else if (trips.has(i)) h += `<button class="${cls} trip" data-go="${i}" aria-label="${lab}へ移動">${inner}</button>`;
     else h += `<div class="${cls}" role="img" aria-label="${lab}">${inner}</div>`;
   }
   return h + '</div>';
@@ -1092,6 +1119,44 @@ function vHand() {
     <p class="sub">${esc(S.names[0])}さんの迷宮ができました。次は${nx}さんが迷宮を作ります。${esc(S.names[0])}さんは画面を見ないでください。</p>
     <button class="main" data-act="handgo">${nx}です。迷宮づくりを始める</button></section>`;
 }
+/* ---------- 地図から通過済みのマスへ移動 ---------- */
+// 途中で通れるのは、わかっていて何も起きないマスだけ（未開封の宝箱・倒していない相手・穴・階段・ボスは通らない）
+function passable(e, d, f, i) {
+  if (!e.k[f][i]) return false;
+  const c = d.c[f][i], key = f + ':' + i;
+  if (!c || c.t === 'start') return true;
+  if (c.t === 'mon') return !!e.beat[key];
+  if (c.t === 'chest') return !!e.opened[key] && !(c.c === 'nise' && !e.beat[key]);
+  return false;
+}
+function travel(e, d, target) {
+  const f = e.fl, prev = new Map([[e.i, null]]), q = [e.i];
+  while (q.length && !prev.has(target)) {
+    const i = q.shift();
+    for (let k = 0; k < 4; k++) {
+      const n = nb(f, i, k);
+      if (n < 0 || prev.has(n)) continue;
+      if (n === target) { prev.set(n, [i, k]); break; }
+      if (!passable(e, d, f, n)) continue;
+      prev.set(n, [i, k]); q.push(n);
+    }
+  }
+  if (!prev.has(target) || target === e.i) return null;
+  const ds = [];
+  for (let i = target; i !== e.i;) { const [pi, k] = prev.get(i); ds.unshift(k); i = pi; }
+  return ds;
+}
+function tripTargets(e, d) {
+  const f = e.fl, out = new Set();
+  for (const [pf, i] of e.path) {
+    if (pf !== f || i === e.i || out.has(i)) continue;
+    const c = d.c[f][i];
+    if (c && c.t === 'pit') continue;
+    if (travel(e, d, i)) out.add(i);
+  }
+  return out;
+}
+
 /* ---------- 3D表示（探索者がわかっていることだけで描く） ---------- */
 const IX = [0, 52, 96, 124, 140], IY = [0, 40, 72, 94, 106];
 const RR = k => ({x0: IX[k], x1: 320 - IX[k], y0: IY[k], y1: 240 - IY[k]});
@@ -1201,6 +1266,8 @@ function fogSetup() {
 function vPlay() {
   const p = S.cur, e = S.exp[p], d = S.dun[1 - p], cpuTurn = waiting(p), on = S.vs === 'online';
   const mine = on ? S.exp[S.net.me] : null;
+  const dir0 = e.dir ?? 0, sdir = {F:dir0, B:BACK[dir0], L:LEFT[dir0], R:RIGHT[dir0]};
+  const off = cpuTurn || e.done ? 'disabled' : '', stepOff = k => off || nb(e.fl, e.i, sdir[k]) < 0 ? 'disabled' : '';
   const chips = [0, 1].map(q => {
     const x = S.exp[q];
     return `<div class="chip ${q === p ? 'on' : ''}"><b>${esc(S.names[q])}</b><span class="big">${score(x)}</span>
@@ -1217,14 +1284,17 @@ function vPlay() {
       <section><h2>${esc(S.names[p])}の番<small>${esc(S.names[1 - p])}の迷宮・${e.fl ? '地下室' : '1階'}</small></h2>
         <div class="stage" id="stage"><svg id="v3d" viewBox="0 0 320 240" role="img" aria-label="${esc(S.names[p])}から見た迷宮">${view3d(e, d)}</svg></div>
         <div class="ctl" role="group" aria-label="移動">
-          <button data-turn="L" ${cpuTurn || e.done ? 'disabled' : ''} aria-label="左を向く">↶ 左</button>
-          <button class="go" data-fwd="1" ${cpuTurn || e.done || nb(e.fl, e.i, e.dir ?? 0) < 0 ? 'disabled' : ''} aria-label="前へ進む">▲ 前へ</button>
-          <button data-turn="R" ${cpuTurn || e.done ? 'disabled' : ''} aria-label="右を向く">右 ↷</button>
-          <button data-turn="B" ${cpuTurn || e.done ? 'disabled' : ''} aria-label="振り返る">振り返る</button>
+          <button data-turn="L" ${off} aria-label="左を向く">↶ 左を向く</button>
+          <button class="go" data-step="F" ${stepOff('F')} aria-label="前へ進む">▲ 前へ</button>
+          <button data-turn="R" ${off} aria-label="右を向く">右を向く ↷</button>
+          <button data-step="L" ${stepOff('L')} aria-label="向きを変えずに左へ">◀ 左へ</button>
+          <button data-step="B" ${stepOff('B')} aria-label="向きを変えずに後ろへ">▼ 後ろへ</button>
+          <button data-step="R" ${stepOff('R')} aria-label="向きを変えずに右へ">右へ ▶</button>
+          <button class="u" data-turn="B" ${off} aria-label="振り返る">振り返る</button>
         </div>
       </section>
       <aside class="panel">
-        <div class="map"><p class="hint">地図（隣のマスをタップしても進めます）</p>${board(d, e.fl, cpuTurn ? 'watch' : 'play', e)}</div>
+        <div class="map"><p class="hint">地図：矢印が向き。隣のマスで1歩、通ったことのあるマスを選ぶとそこまで歩きます${S.mode === 'step' ? '（このルールでは1歩進むと交代）' : ''}</p>${board(d, e.fl, cpuTurn ? 'watch' : 'play', e)}</div>
         <p>現在地 <b>${nm(e.fl, e.i)}</b>　強さ <b>${str(e)}</b></p>
         <div class="items">${items}</div>
         ${cpuTurn ? `<p class="note">${isCpu(p) ? 'CPU' : esc(S.names[p]) + 'さん'}が${esc(S.names[1 - p])}さんの迷宮を探索中です…</p>` : ''}
@@ -1232,7 +1302,7 @@ function vPlay() {
         ${on && S.net.err ? `<p class="note">${esc(S.net.err)}</p>` : ''}
         ${e.it.map && !cpuTurn ? '<button data-act="useMap">地図のかけらを使う（手番は使わない）</button>' : ''}
         ${S.msg2 ? `<p class="note">${esc(S.msg2)}</p>` : ''}
-        <p class="hint">${S.mode === 'cont' ? '壁にぶつかるか、戦闘や落とし穴があると交代です。' : '1マス進むごとに交代です。'}向きを変えるだけなら手番は使いません。キーボードは↑で前へ、←→で向きを変え、↓で振り返ります。負けたモンスターには、次から強さ+1で挑めます。</p>
+        <p class="hint">${S.mode === 'cont' ? '壁にぶつかるか、戦闘や落とし穴があると交代です。' : '1マス進むごとに交代です。'}向きを変えるだけなら手番は使いません。キーボード：↑/W 前へ、↓/S 後ろへ、A/D 横へ、←→/Q/E 向きを変える、R 振り返る。負けたモンスターには、次から強さ+1で挑めます。</p>
         ${!cpuTurn && !e.done ? '<button data-act="give">どうしても進めないときは、あきらめる（減点+10）</button>' : ''}
         ${on && mine && mine.done && !S.exp[1 - S.net.me].done ? '<p class="note">あなたの探索は終わりました。相手の探索を見守りましょう。</p>' : ''}
       </aside>
@@ -1355,11 +1425,18 @@ const ACT = {
   close() { ui = ''; render(); }
 };
 
+// 前へ：向いている方へ（向きはそのまま）。左右・後ろ：向きを変えずにその方向へ1歩
+function stepTo(k) {
+  const e = S.exp[S.cur], dir0 = e.dir ?? 0;
+  if (k === 'F') return act({k:'move', d:dir0});
+  return act({k:'move', d:(k === 'B' ? BACK : k === 'L' ? LEFT : RIGHT)[dir0], s:1});
+}
 $app.addEventListener('click', ev => {
   const b = ev.target.closest('button');
   if (!b || b.disabled) return;
   if (b.dataset.dir !== undefined) return act({k:'move', d:+b.dataset.dir});
-  if (b.dataset.fwd) return act({k:'move', d:S.exp[S.cur].dir ?? 0});
+  if (b.dataset.step) return stepTo(b.dataset.step);
+  if (b.dataset.go !== undefined) { const e = S.exp[S.cur], ds = travel(e, S.dun[1 - S.cur], +b.dataset.go); if (ds) act({k:'path', ds}); return; }
   if (b.dataset.turn) return act({k:'turn', t:b.dataset.turn});
   if (b.dataset.f !== undefined) { place(+b.dataset.f, +b.dataset.i); return render(); }
   if (b.dataset.tool) { S.tool = b.dataset.tool; S.pend = null; S.msg = ''; return render(); }
@@ -1381,10 +1458,12 @@ $app.addEventListener('input', ev => {
 });
 document.addEventListener('keydown', ev => {
   if (S.scr !== 'play' || S.modal || ui || waiting(S.cur)) return;
-  const k = {ArrowUp:'F', ArrowDown:'B', ArrowLeft:'L', ArrowRight:'R'}[ev.key];
-  if (!k) return;
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || (ev.target && /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName))) return;
+  const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+  const m = {ArrowUp:'sF', w:'sF', ArrowDown:'sB', s:'sB', a:'sL', d:'sR', ArrowLeft:'tL', q:'tL', ArrowRight:'tR', e:'tR', r:'tB'}[key];
+  if (!m) return;
   ev.preventDefault();
-  if (k === 'F') act({k:'move', d:S.exp[S.cur].dir ?? 0}); else act({k:'turn', t:k});
+  if (m[0] === 's') stepTo(m[1]); else act({k:'turn', t:m[1]});
 });
 
 fogSetup();
