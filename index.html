@@ -1235,6 +1235,16 @@ document.addEventListener('keydown', ev => {
 });
 
 const boot = data => {
+  // 招待リンクで開いたときは、同じ部屋の続きでない限り、前回のゲームではなく招待画面を出す
+  const sameRoom = d => d && d.vs === 'online' && d.net && d.net.code === inviteCode;
+  if (inviteCode) {
+    let saved = data && data.scr ? data : null;
+    if (!saved && !window.__bdNoStore) try { saved = JSON.parse(localStorage.getItem('blind-dungeon-v1') || 'null'); } catch (err) {}
+    if (sameRoom(saved)) S = Object.assign(fresh(), saved);
+    else if (saved && Array.isArray(saved.names) && typeof saved.names[0] === 'string') S.names[0] = saved.names[saved.net && saved.net.me === 1 ? 1 : 0] || S.names[0];
+    if (S.vs === 'online' && S.net && S.scr !== 'title') netStart();
+    return render();
+  }
   if (data && data.scr) S = Object.assign(fresh(), data);
   else if (!window.__bdNoStore) { try { const s = JSON.parse(localStorage.getItem('blind-dungeon-v1') || 'null'); if (s && s.scr) S = Object.assign(fresh(), s); } catch (err) {} }
   if (S.vs === 'online' && S.net && S.scr !== 'title') netStart();
