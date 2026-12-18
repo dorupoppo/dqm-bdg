@@ -1149,13 +1149,20 @@ function travel(e, d, target) {
   for (let i = target; i !== e.i;) { const [pi, k] = prev.get(i); ds.unshift(k); i = pi; }
   return ds;
 }
+// 地図で選べるマス：通ったことがあり、今いる場所から安全なマスを通って行けるところ（探索は1回だけ）
 function tripTargets(e, d) {
-  const f = e.fl, out = new Set();
+  const f = e.fl, reach = new Set([e.i]), q = [e.i];
+  while (q.length) {
+    const i = q.shift();
+    for (let k = 0; k < 4; k++) { const n = nb(f, i, k); if (n >= 0 && !reach.has(n) && passable(e, d, f, n)) { reach.add(n); q.push(n); } }
+  }
+  const near = i => reach.has(i) || [0, 1, 2, 3].some(k => { const n = nb(f, i, k); return n >= 0 && reach.has(n); });
+  const out = new Set();
   for (const [pf, i] of e.path) {
     if (pf !== f || i === e.i || out.has(i)) continue;
     const c = d.c[f][i];
-    if (c && c.t === 'pit') continue;
-    if (travel(e, d, i)) out.add(i);
+    if (c && (c.t === 'pit' || c.t === 'wall')) continue;
+    if (near(i)) out.add(i);
   }
   return out;
 }

@@ -1,0 +1,15 @@
+{
+  "name": "blind-dungeon-tests",
+  "private": true,
+  "description": "ブラインド・ダンジョンの自動テスト（ブラウザで実際に遊ばせて確かめる）",
+  "scripts": {
+    "test": "node run.js",
+    "bench": "node run.js bench"
+  },
+  "devDependencies": {
+    "express": "4.22.3",
+    "peer": "1.0.2",
+    "peerjs": "1.5.4",
+    "playwright": "1.63.0"
+  }
+}
