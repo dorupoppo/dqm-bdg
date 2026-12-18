@@ -60,6 +60,9 @@ label{display:grid;gap:4px;color:var(--dim)}
 .me svg{width:92%;height:92%}
 .c.mark{outline:2px dashed var(--acc);outline-offset:-3px}
 button.c{cursor:pointer}
+/* スマホで連打しても「ダブルタップで拡大」にならないように（2本指の拡大はそのまま使える） */
+button,.board,.ctl,.stage{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.ctl,.board,.dpad{-webkit-user-select:none;user-select:none}
 button.c:hover{box-shadow:inset 0 0 0 2px var(--gold)}
 .c.adj{box-shadow:inset 0 0 0 3px var(--acc);cursor:pointer}
 .c.adj.unk{background:#563b43}
