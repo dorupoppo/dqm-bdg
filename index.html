@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ブラインド・ダンジョン 試作版</title>
+<meta name="claude:search" content="見えない迷宮を作り合い、相手の迷宮を手探りで攻略する2人用のブラウザゲームの試作版。1台の端末を交代で使うか、2台のスマホで部屋番号を合わせて対戦するか、CPUと対戦する。壁・モンスター・宝箱・落とし穴をマス目に配置してから、交代で手探りに進んで秘宝を集め、迷宮の主を倒す。ドット風の文字と手描きのモンスターが並ぶ、暗い石造りの迷宮の見た目。ダンジョン構築、推理、ボードゲーム風のホットシート対戦。">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1d1824">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1d1824;--bg2:#2a2232;--st:#3a3044;--st2:#4f4259;--wall:#6e5e7a;--par:#ecdfc2;--par2:#d6c39a;--ink:#f4ecdc;--dim:#c3b7cd;--acc:#ff5a36;--gold:#f2c14e;--good:#9be38f;--bad:#ffb4a3}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Maru Gothic",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.px{font-family:"DotGothic16","Zen Maru Gothic",monospace;font-weight:400;line-height:1.1;margin:0}
+h1{font-size:clamp(36px,7vw,56px);color:var(--par);line-height:1.05}
+h2{font-size:clamp(21px,3.2vw,28px)}
+h2 small{font-family:"Zen Maru Gothic",sans-serif;font-size:15px;color:var(--dim);margin-left:8px}
+h3{font-size:18px;margin:18px 0 8px;color:var(--dim)}
+p{margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding:16px max(16px,3vw) 56px;display:grid;gap:16px}
+button,select,input{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;padding:8px 16px;border-radius:10px;border:2px solid var(--st2);background:var(--bg2);cursor:pointer}
+button:hover:not(:disabled){border-color:var(--par2)}
+button.main{background:var(--acc);border-color:var(--acc);color:#22100b;font-weight:700}
+button[aria-pressed=true]{background:var(--par);border-color:var(--par);color:#1d1824;font-weight:700}
+button:disabled{opacity:.35;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input,select{min-height:44px;padding:8px 12px;border-radius:10px;border:2px solid var(--st2);background:var(--bg);width:100%}
+label{display:grid;gap:4px;color:var(--dim)}
+.band{background:radial-gradient(ellipse at 12% 0%,#ff5a3640,transparent 55%),linear-gradient(#2b2233,var(--bg));padding:clamp(28px,5vw,64px) max(16px,5vw) clamp(24px,4vw,48px)}
+.band>div{max-width:1180px;margin:0 auto;display:grid;gap:14px}
+.sub{font-size:18px;color:var(--dim);max-width:40em}
+.parade{display:flex;flex-wrap:wrap;gap:10px 6px;margin-top:12px}
+.mon{display:grid;justify-items:center;text-align:center;width:104px;gap:2px}
+.mon svg{width:80px;height:80px}
+.mon b{font-weight:700}
+.mon span{font-size:14px;color:var(--dim)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;align-items:start}
+.panel{background:var(--bg2);border-radius:16px;padding:18px;display:grid;gap:14px;align-content:start}
+.rules{margin:0;padding-left:1.4em;display:grid;gap:10px}
+.rules b{color:var(--par)}
+.board{display:grid;grid-template-columns:22px repeat(var(--n),minmax(0,1fr));gap:2px;width:100%;max-width:600px;user-select:none}
+.board.small{max-width:330px}
+.lab{font-size:13px;color:var(--dim);display:grid;place-items:center;font-family:"DotGothic16",monospace;line-height:1}
+.c{aspect-ratio:1;border:0;border-radius:3px;padding:0;min-height:0;display:grid;place-items:center;position:relative;background:var(--st);overflow:hidden}
+.c.floor{background:var(--par)}
+.c.floor.trail{background:var(--par2)}
+.c.wall{background:var(--wall);box-shadow:inset 0 -4px #4a3e55,inset 0 3px #8c7c98}
+.c.unk{background:var(--st);background-image:radial-gradient(circle at 30% 30%,#ffffff12 0 18%,transparent 20%)}
+.c svg{width:90%;height:90%;grid-area:1/1}
+.c i{display:grid;place-items:center;width:100%;height:100%;grid-area:1/1}
+.gone svg{opacity:.28}
+.me{position:absolute;inset:0;display:grid;place-items:center}
+.me svg{width:92%;height:92%}
+.c.mark{outline:2px dashed var(--acc);outline-offset:-3px}
+button.c{cursor:pointer}
+button.c:hover{box-shadow:inset 0 0 0 2px var(--gold)}
+.c.adj{box-shadow:inset 0 0 0 3px var(--acc);cursor:pointer}
+.c.adj.unk{background:#563b43}
+.bgrid,.pgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:24px;align-items:start}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.count{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0}
+.count dt,.count dd{margin:0}
+.count dd{font-family:"DotGothic16",monospace}
+.probs{margin:0;padding-left:1.2em;color:var(--bad);display:grid;gap:4px}
+.ok{color:var(--good)}
+.note{background:var(--par);color:#2a1d17;border-radius:12px;padding:10px 14px}
+.links{margin:8px 0 0;padding-left:1.2em;color:var(--dim)}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.bar h2{color:var(--par)}
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.chip{background:var(--bg2);border-radius:14px;padding:12px 16px;border:2px solid transparent;display:grid;gap:2px}
+.chip.on{border-color:var(--acc)}
+.chip .big{font-size:34px;font-family:"DotGothic16",monospace;line-height:1.1}
+.chip span{color:var(--dim)}
+.keys{display:flex;gap:4px}
+.keys i svg{width:28px;height:28px}
+.keys i.no{opacity:.25}
+.last{background:var(--par);color:#241c18;border-radius:12px;padding:12px 16px;min-height:50px;font-weight:700}
+.dpad{display:grid;grid-template-columns:repeat(3,72px);grid-template-rows:repeat(3,60px);gap:6px;justify-content:center}
+.dpad button{padding:2px;display:grid;place-items:center;line-height:1.1;font-size:20px}
+.dpad small{font-size:13px;color:var(--dim)}
+.dpad .dc{display:grid;place-items:center}
+.dpad .dc svg{width:52px;height:52px}
+.items{display:flex;flex-wrap:wrap;gap:8px}
+.it{display:flex;align-items:center;gap:6px;background:var(--st);border-radius:10px;padding:4px 12px 4px 4px}
+.it svg{width:32px;height:32px}
+.it.no{opacity:.35}
+.hint{color:var(--dim);font-size:14px}
+.modal{position:fixed;inset:0;background:#0b080dcc;display:grid;place-items:center;padding:16px;z-index:9}
+.box{background:var(--bg2);border:2px solid var(--st2);border-radius:20px;padding:24px;max-width:480px;width:100%;display:grid;gap:14px;text-align:center}
+.box .big svg,.hand .big svg{width:120px;height:120px}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}
+.vs>div{display:grid;justify-items:center;gap:2px}
+.vs svg{width:96px;height:96px}
+.vs .px{font-size:24px;color:var(--acc)}
+.die{display:inline-grid;width:60px;height:60px;background:var(--par);border-radius:12px;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:7px}
+.die span.p{background:#241c18;border-radius:50%;margin:3px}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.win{color:var(--good)}
+.lose{color:var(--bad)}
+.hand{max-width:620px;margin:8vh auto;text-align:center;display:grid;gap:16px;justify-items:center;padding:16px}
+.reveal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+@media(max-width:820px){.two,.bgrid,.pgrid,.reveal{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.chip{padding:8px 10px}.chip .big{font-size:26px}.chip span{font-size:13px}.keys i svg{width:22px;height:22px}.mon{width:84px}.mon svg{width:64px;height:64px}}
+@media(prefers-reduced-motion:no-preference){.box{animation:pop .18s ease-out}}
+@keyframes pop{from{transform:scale(.96);opacity:0}}
+</style>
+</head>
+<body>
+<main id="app"><div class="wrap"><h1>ブラインド・ダンジョン</h1><p>読み込み中…</p></div></main>
+<script>
+{
+const $app = document.getElementById('app');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SZ = [12, 6], COLS = ['ABCDEFGHIJKL', 'abcdef'];
+const MON = {
+  koke: {n:'コケダマ', s:2}, komori: {n:'カゲコウモリ', s:3}, hone: {n:'ホネガラ', s:4},
+  nise: {n:'ニセバコ', s:5}, ishi: {n:'イシモリ', s:6}, yami: {n:'ヤミノキシ', s:7}, boss: {n:'迷宮の主', s:8}
+};
+const BUILD_MON = ['koke', 'komori', 'hone', 'ishi', 'yami'];
+const IT = {
+  sword: {n:'星の剣', b:2}, shield: {n:'月の盾', b:1}, seal: {n:'封印の鍵', b:1},
+  potion: {n:'いやしの薬'}, map: {n:'地図のかけら'}, smoke: {n:'けむり玉'}, nise: {n:'ニセバコ（罠）'}, junk: {n:'からっぽの小袋'}
+};
+const KEYS = ['sword', 'shield', 'seal'], USE = ['potion', 'map', 'smoke'];
+const DIRS = [[0,-1,'▲','上'], [0,1,'▼','下'], [-1,0,'◀','左'], [1,0,'▶','右']];
+const nm = (f, i) => f ? '地下' + COLS[1][i % 6] + 'の' + ((i / 6 | 0) + 1) : COLS[0][i % 12] + 'の' + ((i / 12 | 0) + 1);
+const nb = (f, i, d) => { const n = SZ[f], x = i % n + DIRS[d][0], y = (i / n | 0) + DIRS[d][1]; return x < 0 || y < 0 || x >= n || y >= n ? -1 : y * n + x; };
+const d6 = () => 1 + Math.floor(Math.random() * 6);
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+
+const SP = {
+  hero: '<svg viewBox="0 0 32 32"><ellipse cx="16" cy="29" rx="8" ry="2" fill="#0006"/><path d="M9 28 L12 15 H20 L23 28Z" fill="#ff5a36"/><path d="M12 15 H20 L21 20 H11Z" fill="#c23a1f"/><circle cx="16" cy="11" r="5" fill="#f6d7b0"/><path d="M11 10 a5 5 0 0 1 10 0 Z" fill="#5a3a2a"/><circle cx="14" cy="12" r=".8" fill="#2a1d17"/><circle cx="18" cy="12" r=".8" fill="#2a1d17"/><rect x="23" y="9" width="2" height="12" fill="#7a5a3a"/><path d="M24 3 q3.5 3.5 0 7 q-3.5 -3.5 0 -7Z" fill="#f2c14e"/></svg>',
+  koke: '<svg viewBox="0 0 32 32"><ellipse cx="16" cy="28.5" rx="10" ry="2.5" fill="#0005"/><circle cx="16" cy="18" r="10" fill="#5e9e4a"/><path d="M8 13 q3-6 8-6 q5 0 8 6 q-4-2-8-2 q-4 0-8 2Z" fill="#8bd166"/><circle cx="12.5" cy="18" r="2.6" fill="#fff"/><circle cx="19.5" cy="18" r="2.6" fill="#fff"/><circle cx="13" cy="18.6" r="1.3" fill="#1b1622"/><circle cx="20" cy="18.6" r="1.3" fill="#1b1622"/><path d="M14 23 q2 1.5 4 0" stroke="#2f5a26" stroke-width="1.2" fill="none"/></svg>',
+  komori: '<svg viewBox="0 0 32 32"><path d="M16 12 C10 6 4 8 2 13 C5 12 6 15 8 14 C9 17 11 16 12 18Z" fill="#6a4a8e"/><path d="M16 12 C22 6 28 8 30 13 C27 12 26 15 24 14 C23 17 21 16 20 18Z" fill="#6a4a8e"/><ellipse cx="16" cy="16" rx="5" ry="6" fill="#43305e"/><path d="M12 11 l1-4 2 3Z M20 11 l-1-4 -2 3Z" fill="#43305e"/><circle cx="14" cy="15" r="1.4" fill="#ffde59"/><circle cx="18" cy="15" r="1.4" fill="#ffde59"/><path d="M14.5 19 l1 1.5 1-1.5 1 1.5 1-1.5" stroke="#fff" stroke-width=".8" fill="none"/></svg>',
+  hone: '<svg viewBox="0 0 32 32"><ellipse cx="16" cy="29" rx="8" ry="2" fill="#0005"/><path d="M7 14 a9 9 0 0 1 18 0 v4 h-3 v5 h-12 v-5 h-3Z" fill="#ece6d6"/><circle cx="12" cy="15" r="3" fill="#2a2130"/><circle cx="20" cy="15" r="3" fill="#2a2130"/><path d="M15 19.5 l1-2 1 2Z" fill="#2a2130"/><path d="M12 23 v3 M16 23 v3 M20 23 v3" stroke="#ece6d6" stroke-width="1.6"/><circle cx="12" cy="15" r="1" fill="#ff5a36"/><circle cx="20" cy="15" r="1" fill="#ff5a36"/></svg>',
+  nise: '<svg viewBox="0 0 32 32"><ellipse cx="16" cy="29" rx="11" ry="2" fill="#0005"/><path d="M5 17 h22 v10 h-22Z" fill="#8a5a2b"/><path d="M5 12 q11-9 22 0 l-2 4 h-18Z" fill="#a8703a"/><path d="M10 17 q6 7 12 0Z" fill="#d23a4a"/><path d="M7 16 l2 3 2-3 2 3 2-3 2 3 2-3 2 3 2-3 2 3" fill="#fff"/><circle cx="12" cy="11.5" r="1.6" fill="#ffde59"/><circle cx="20" cy="11.5" r="1.6" fill="#ffde59"/><rect x="5" y="23" width="22" height="2" fill="#f2c14e"/></svg>',
+  ishi: '<svg viewBox="0 0 32 32"><ellipse cx="16" cy="29" rx="11" ry="2" fill="#0005"/><path d="M6 28 L7 9 L12 5 H21 L26 10 L27 28Z" fill="#8d8a93"/><path d="M7 9 L12 5 H21 L26 10 L20 12 H13Z" fill="#aeabb5"/><path d="M10 16 h5 v3 h-5Z M18 16 h5 v3 h-5Z" fill="#3a3342"/><rect x="11" y="17" width="3" height="1.4" fill="#7ce0ff"/><rect x="19" y="17" width="3" height="1.4" fill="#7ce0ff"/><path d="M12 24 h9" stroke="#5c5864" stroke-width="1.5"/></svg>',
+  yami: '<svg viewBox="0 0 32 32"><ellipse cx="16" cy="29" rx="10" ry="2" fill="#0006"/><path d="M8 28 L10 18 H22 L24 28Z" fill="#2b2433"/><path d="M8 16 a8 9 0 0 1 16 0 v4 h-16Z" fill="#4a4056"/><path d="M16 3 l2.5 5 h-5Z" fill="#c23a1f"/><rect x="10" y="14" width="12" height="2.4" fill="#ff5a36"/><path d="M8 20 h16" stroke="#6a5f76" stroke-width="1.5"/></svg>',
+  boss: '<svg viewBox="0 0 32 32"><ellipse cx="16" cy="30" rx="13" ry="2" fill="#0007"/><path d="M3 30 C3 18 8 10 16 10 C24 10 29 18 29 30Z" fill="#4a2860"/><path d="M8 13 L4 3 L12 10Z M24 13 L28 3 L20 10Z" fill="#e8dcc0"/><path d="M11 9 l2-4 3 3 3-3 2 4Z" fill="#f2c14e"/><path d="M10 17 l5 2 -5 1Z M22 17 l-5 2 5 1Z" fill="#ffde59"/><path d="M11 24 q5 3 10 0" stroke="#ff5a36" stroke-width="1.6" fill="none"/></svg>',
+  chest: '<svg viewBox="0 0 32 32"><ellipse cx="16" cy="28" rx="11" ry="2" fill="#0005"/><path d="M5 15 h22 v11 h-22Z" fill="#8a5a2b"/><path d="M5 15 q11-9 22 0Z" fill="#a8703a"/><rect x="5" y="15" width="22" height="2" fill="#f2c14e"/><rect x="14" y="16" width="4" height="5" rx="1" fill="#f2c14e"/></svg>',
+  open: '<svg viewBox="0 0 32 32"><path d="M5 17 h22 v9 h-22Z" fill="#6b4520"/><path d="M5 17 L8 8 h16 L27 17Z" fill="#3b2614"/><rect x="5" y="17" width="22" height="2" fill="#b8913e"/></svg>',
+  pit: '<svg viewBox="0 0 32 32"><ellipse cx="16" cy="17" rx="12" ry="8" fill="#5a4636"/><ellipse cx="16" cy="18" rx="10" ry="6.4" fill="#120d14"/></svg>',
+  stairs: '<svg viewBox="0 0 32 32"><path d="M4 28 h24 v-5 h-6 v-5 h-6 v-5 h-6 v-5 h-6Z" fill="#8a7a6a"/><path d="M4 8 h6 v1.5 h-6Z M10 13 h6 v1.5h-6Z M16 18 h6 v1.5h-6Z M22 23 h6 v1.5h-6Z" fill="#cbb89c"/></svg>',
+  start: '<svg viewBox="0 0 32 32"><ellipse cx="10" cy="28" rx="5" ry="1.5" fill="#0005"/><rect x="9" y="5" width="2" height="23" fill="#5a3a2a"/><path d="M11 6 h13 l-3 4 3 4 h-13Z" fill="#ff5a36"/></svg>',
+  sword: '<svg viewBox="0 0 32 32"><path d="M16 2 l3 4 v14 h-6 v-14Z" fill="#dfe6f0"/><path d="M16 2 l3 4 v14 h-3Z" fill="#b5c0d0"/><rect x="9" y="20" width="14" height="3" rx="1.5" fill="#f2c14e"/><rect x="14.5" y="23" width="3" height="6" fill="#7a5a3a"/><path d="M16 8 l1.5 2 -1.5 2 -1.5 -2Z" fill="#ffde59"/></svg>',
+  shield: '<svg viewBox="0 0 32 32"><path d="M16 3 L27 7 V15 C27 22 22 27 16 30 C10 27 5 22 5 15 V7Z" fill="#4a6fa5"/><path d="M16 3 L27 7 V15 C27 22 22 27 16 30Z" fill="#3a5a8a"/><path d="M19 10 a6 6 0 1 0 0 10 a4.5 4.5 0 1 1 0 -10Z" fill="#f3ecdd"/></svg>',
+  seal: '<svg viewBox="0 0 32 32"><circle cx="11" cy="11" r="7" fill="none" stroke="#f2c14e" stroke-width="3.5"/><path d="M15.5 15.5 L27 27 M22 22 l3-3 M25 25 l3-3" stroke="#f2c14e" stroke-width="3.5" stroke-linecap="round"/><circle cx="11" cy="11" r="2.4" fill="#ff5a36"/></svg>',
+  potion: '<svg viewBox="0 0 32 32"><rect x="13" y="3" width="6" height="5" rx="1" fill="#b98a5a"/><path d="M12 8 h8 v4 l5 7 a8 8 0 0 1 -18 0 l5 -7Z" fill="#cfe9f4"/><path d="M7.2 19 h17.6 a8.8 8.8 0 0 1 -17.6 0Z" fill="#e0506a"/></svg>',
+  map: '<svg viewBox="0 0 32 32"><path d="M4 7 l8-3 8 3 8-3 v21 l-8 3 -8-3 -8 3Z" fill="#eadfc4"/><path d="M12 4 v21 M20 7 v21" stroke="#b9a57e" stroke-width="1.2"/><path d="M7 18 l4-3 4 2 5-5 5 2" stroke="#ff5a36" stroke-width="1.5" fill="none" stroke-dasharray="2 2"/></svg>',
+  smoke: '<svg viewBox="0 0 32 32"><circle cx="16" cy="20" r="8" fill="#5a5064"/><rect x="14" y="9" width="4" height="4" fill="#8a7a6a"/><path d="M18 9 q4-5 8-3 q-3 1-2 4" fill="none" stroke="#cfc6d6" stroke-width="1.5"/><circle cx="13" cy="18" r="2" fill="#7a7084"/></svg>'
+};
+const sprOf = c => !c || c.t === 'wall' ? '' : c.t === 'mon' ? SP[c.m] : SP[c.t] || '';
+
+const blankD = () => ({c: [Array(144).fill(null), Array(36).fill(null)], start: -1, boss: -1});
+const blankE = () => ({fl:0, i:-1, k:[Array(144).fill(0), Array(36).fill(0)], it:{sword:0, shield:0, seal:0, potion:0, map:0, smoke:0},
+  walls:0, loss:0, lost:{}, beat:{}, opened:{}, xp:{}, turns:0, done:false, timeout:false, won:false, path:[]});
+const fresh = names => ({scr:'title', names: names || ['プレイヤー1', 'プレイヤー2'], dun:[blankD(), blankD()], bld:0, hand:1,
+  lv:3, mode:'cont', vs:'human', cpu:'normal', pers:'mean', cpuNote:'', tool:'wall', mon:'koke', chest:'sword', pend:null, msg:'', exp:[blankE(), blankE()], cur:0, modal:null, last:'', msg2:''});
+let S = fresh();
+
+/* ---------- 迷宮のチェック ---------- */
+function counts(d) {
+  const r = {wall:0, mon:0, sum:0, chest:0, pit:0, stairs:0, nise:0, keys:{}};
+  d.c.forEach(a => a.forEach(c => {
+    if (!c) return;
+    if (c.t === 'wall') r.wall++;
+    if (c.t === 'mon') { r.mon++; r.sum += MON[c.m].s; }
+    if (c.t === 'chest') { r.chest++; if (c.c === 'nise') r.nise++; r.keys[c.c] = (r.keys[c.c] || 0) + 1; }
+    if (c.t === 'pit') r.pit++;
+    if (c.t === 'stairs') r.stairs++;
+  }));
+  return r;
+}
+function reachStairs(d, s) {
+  const seen = new Set([s]), q = [s];
+  while (q.length) {
+    const i = q.shift();
+    if (d.c[1][i] && d.c[1][i].t === 'stairs') return true;
+    for (let k = 0; k < 4; k++) {
+      const n = nb(1, i, k);
+      if (n < 0 || seen.has(n)) continue;
+      const c = d.c[1][n];
+      if (c && c.t === 'wall') continue;
+      seen.add(n); q.push(n);
+    }
+  }
+  return false;
+}
+function check(d) {
+  const p = [], r = counts(d);
+  if (d.start < 0) p.push('スタート地点を1階の外周に置いてください');
+  if (d.boss < 0) p.push('ボスを1階に置いてください');
+  if (S.lv >= 3 && r.mon < 6) p.push(`モンスターをあと${6 - r.mon}体置いてください`);
+  if (S.lv >= 2 && r.chest < 6) p.push(`宝箱をあと${6 - r.chest}個置いてください`);
+  if (S.lv >= 2) KEYS.forEach(k => { if (!r.keys[k]) p.push(`${IT[k].n}を宝箱に入れてください`); });
+  if (r.nise > 2) p.push('ニセバコは2個までです');
+  if (r.pit > 0 && r.stairs < 1) p.push('落とし穴を置いたら、地下室に階段も置いてください');
+  d.c[0].forEach((c, i) => { if (c && c.t === 'pit' && (c.land < 0 || d.c[1][c.land])) p.push(`${nm(0, i)}の落とし穴の落下先を、地下室の空いているマスに決めてください`); });
+  d.c[1].forEach(c => { if (c && c.t === 'stairs' && (c.to < 0 || (d.c[0][c.to] && d.c[0][c.to].t !== 'start'))) p.push('階段の出口を、1階の空いているマスに決めてください'); });
+  if (p.length) return p;
+  const {boss, got} = reachFrom(d, 0, d.start);
+  if (!boss) p.push('スタートからボスまでたどり着けません（壁で道がふさがっています）');
+  if (S.lv >= 2) KEYS.forEach(k => { if (!got[k]) p.push(`${IT[k].n}の宝箱までたどり着けません`); });
+  d.c[0].forEach((c, i) => { if (c && c.t === 'pit' && !reachStairs(d, c.land)) p.push(`${nm(0, i)}の落とし穴の先から階段へ行けません`); });
+  d.c[1].forEach(c => { if (c && c.t === 'stairs' && c.to >= 0 && boss && !reachFrom(d, 0, c.to).boss) p.push(`階段の出口（${nm(0, c.to)}）からボスまでたどり着けません`); });
+  return p;
+}
+function reachFrom(d, f0, i0) {
+  const seen = [new Set(), new Set()], q = [[f0, i0]], got = {};
+  seen[f0].add(i0);
+  let boss = false;
+  while (q.length) {
+    const [f, i] = q.shift();
+    for (let k = 0; k < 4; k++) {
+      const n = nb(f, i, k);
+      if (n < 0) continue;
+      const c = d.c[f][n];
+      if (c && c.t === 'wall') continue;
+      if (c && c.t === 'boss') { boss = true; continue; }
+      if (c && c.t === 'chest') got[c.c] = 1;
+      let nf = f, ni = n;
+      if (c && c.t === 'pit') { nf = 1; ni = c.land; }
+      else if (c && c.t === 'stairs') { nf = 0; ni = c.to; }
+      if (seen[nf].has(ni)) continue;
+      seen[nf].add(ni); q.push([nf, ni]);
+    }
+  }
+  return {boss, got};
+}
+
+/* ---------- 迷宮づくり ---------- */
+function clearCell(d, f, i) {
+  const c = d.c[f][i];
+  if (!c) return;
+  if (c.t === 'start') d.start = -1;
+  if (c.t === 'boss') d.boss = -1;
+  d.c[f][i] = null;
+  if (S.pend && S.pend.f === f && S.pend.i === i) S.pend = null;
+}
+function place(f, i) {
+  const d = S.dun[S.bld], a = d.c[f], old = a[i];
+  S.msg = '';
+  if (S.pend) {
+    const p = S.pend;
+    if (p.t === 'pit') {
+      if (f !== 1 || a[i]) { S.msg = '落下先は、地下室の空いているマスを選んでください'; return; }
+      d.c[0][p.i].land = i; S.pend = null; return;
+    }
+    if (p.t === 'stairs') {
+      if (f !== 0 || a[i]) { S.msg = '出口は、1階の空いているマスを選んでください'; return; }
+      d.c[1][p.i].to = i; S.pend = null; return;
+    }
+  }
+  const t = S.tool;
+  if (t === 'erase' || (t === 'wall' && old && old.t === 'wall')) { clearCell(d, f, i); return; }
+  a[i] = null; const r = counts(d); a[i] = old;
+  let nc = null, err = '';
+  if (t === 'wall') { if (r.wall >= 40) err = '壁は40マスまでです'; else nc = {t:'wall'}; }
+  else if ((t === 'mon' && S.lv < 3) || (t === 'chest' && S.lv < 2)) err = 'この難易度では置けません';
+  else if (t === 'mon') {
+    if (r.mon >= 6) err = 'モンスターは6体までです';
+    else if (r.sum + MON[S.mon].s > 24) err = `モンスターの強さの合計は24までです（今${r.sum}）`;
+    else nc = {t:'mon', m:S.mon};
+  } else if (t === 'chest') {
+    if (r.chest >= 6) err = '宝箱は6個までです';
+    else if (KEYS.includes(S.chest) && r.keys[S.chest]) err = `${IT[S.chest].n}はもう別の宝箱に入っています`;
+    else if (S.chest === 'nise' && r.nise >= 2) err = 'ニセバコは2個までです';
+    else nc = {t:'chest', c:S.chest};
+  } else if (t === 'pit') {
+    if (f) err = '落とし穴は1階に置きます';
+    else if (r.pit >= 2) err = '落とし穴は2個までです';
+    else nc = {t:'pit', land:-1};
+  } else if (t === 'stairs') {
+    if (!f) err = '階段は地下室に置きます';
+    else if (r.stairs >= 1) err = '階段は1つだけです。今の階段を消してから置いてください';
+    else nc = {t:'stairs', to:-1};
+  } else if (t === 'start') {
+    const x = i % 12, y = i / 12 | 0;
+    if (f || !(x === 0 || y === 0 || x === 11 || y === 11)) err = 'スタートは1階の外周のマスに置きます';
+    else nc = {t:'start'};
+  } else if (t === 'boss') {
+    if (f) err = 'ボスは1階に置きます'; else nc = {t:'boss'};
+  }
+  if (err) { S.msg = err; return; }
+  clearCell(d, f, i);
+  if (t === 'start' && d.start >= 0) clearCell(d, 0, d.start);
+  if (t === 'boss' && d.boss >= 0) clearCell(d, 0, d.boss);
+  a[i] = nc;
+  if (t === 'start') d.start = i;
+  if (t === 'boss') d.boss = i;
+  if (t === 'pit') S.pend = {t:'pit', f, i};
+  if (t === 'stairs') S.pend = {t:'stairs', f, i};
+}
+function genOnce() {
+  for (let tries = 0; tries < 500; tries++) {
+    const d = blankD(), res = new Set();
+    const emp = f => { const r = []; d.c[f].forEach((c, i) => { if (!c && !res.has(f + ':' + i)) r.push(i); }); return r; };
+    const edge = [];
+    for (let i = 0; i < 144; i++) { const x = i % 12, y = i / 12 | 0; if (x === 0 || y === 0 || x === 11 || y === 11) edge.push(i); }
+    d.start = rnd(edge); d.c[0][d.start] = {t:'start'};
+    const sx = d.start % 12, sy = d.start / 12 | 0;
+    d.boss = rnd(emp(0).filter(i => Math.abs(i % 12 - sx) + Math.abs((i / 12 | 0) - sy) >= 11));
+    d.c[0][d.boss] = {t:'boss'};
+    // 1マスおきの列・行に長めの壁を引き、その間を通路にする
+    const walls = (f, goal) => {
+      const n = SZ[f];
+      let g = 0, guard = 0;
+      while (g < goal && guard++ < 300) {
+        const horiz = Math.random() < .5, line = 1 + 2 * Math.floor(Math.random() * Math.floor(n / 2));
+        const len = 3 + Math.floor(Math.random() * (f ? 2 : 5));
+        const from = Math.random() < .35 ? (Math.random() < .5 ? 0 : n - len) : Math.floor(Math.random() * (n - len + 1));
+        for (let k = 0; k < len && g < goal; k++) {
+          const a = from + k, i = horiz ? line * n + a : a * n + line;
+          if (d.c[f][i]) continue;
+          d.c[f][i] = {t:'wall'}; g++;
+        }
+      }
+    };
+    walls(0, 33); walls(1, 7);
+    const pits = Math.random() < .5 ? 2 : 1;
+    for (let k = 0; k < pits; k++) {
+      const l = rnd(emp(1)); res.add('1:' + l);
+      d.c[0][rnd(emp(0))] = {t:'pit', land:l};
+    }
+    const to = rnd(emp(0)); res.add('0:' + to);
+    d.c[1][rnd(emp(1))] = {t:'stairs', to};
+    let ms;
+    do { ms = Array.from({length:6}, () => rnd(BUILD_MON)); } while (ms.reduce((a, m) => a + MON[m].s, 0) > 24);
+    if (S.lv >= 3) ms.forEach((m, k) => { const f = k === 5 && Math.random() < .5 ? 1 : 0; d.c[f][rnd(emp(f))] = {t:'mon', m}; });
+    const cs = [...KEYS];
+    for (let k = 0; k < 3; k++) { let c = rnd([...USE, 'nise']); if (c === 'nise' && cs.filter(x => x === 'nise').length >= 2) c = 'potion'; cs.push(c); }
+    if (S.lv >= 2) cs.forEach((c, k) => { const f = k === 4 && Math.random() < .6 ? 1 : 0; d.c[f][rnd(emp(f))] = {t:'chest', c}; });
+    if (!check(d).length) return d;
+  }
+  return blankD();
+}
+// 迷路らしさ：ボスまでの遠回りの度合い、道のりの長さ、行き止まりの数
+function mazeScore(d) {
+  const dist = new Map([[d.start, 0]]), q = [d.start];
+  let boss = 0;
+  while (q.length) {
+    const i = q.shift();
+    for (let k = 0; k < 4; k++) {
+      const n = nb(0, i, k);
+      if (n < 0 || dist.has(n)) continue;
+      const c = d.c[0][n];
+      if (c && c.t === 'boss') { boss = boss || dist.get(i) + 1; continue; }
+      if (c && (c.t === 'wall' || c.t === 'pit')) continue;
+      dist.set(n, dist.get(i) + 1); q.push(n);
+    }
+  }
+  let dead = 0;
+  for (const i of dist.keys()) if ([0, 1, 2, 3].filter(k => { const m = nb(0, i, k); return m >= 0 && !(d.c[0][m] && d.c[0][m].t === 'wall'); }).length === 1) dead++;
+  const man = Math.abs(d.start % 12 - d.boss % 12) + Math.abs((d.start / 12 | 0) - (d.boss / 12 | 0));
+  if (!boss) return 0;
+  return boss / man * 10 + boss * .3 + dead * .6;
+}
+function gen() {
+  let best = null, bs = -1;
+  for (let k = 0; k < 10; k++) { const d = genOnce(), v = mazeScore(d); if (v > bs) { bs = v; best = d; } }
+  return best;
+}
+window.__bdMaze = mazeScore;
+
+/* ---------- 探索 ---------- */
+const str = e => 3 + KEYS.reduce((a, k) => a + (e.it[k] ? IT[k].b : 0), 0);
+const score = e => e.walls + e.loss + Object.keys(e.lost).length + (e.timeout ? 10 : 0);
+// 同じ相手に負けるたびに、その相手にだけ強さ+1（何度でも挑めば、いつかは必ず勝てる）
+const xpOf = (e, n) => (e.xp || {})[e.fl + ':' + n] || 0;
+const power = (e, n) => str(e) + xpOf(e, n);
+function startPlay() {
+  S.exp = [0, 1].map(p => {
+    const e = blankE(), d = S.dun[1 - p];
+    e.i = d.start; e.k[0][d.start] = 1; e.k[0][d.boss] = 1; e.path = [[0, d.start]];
+    return e;
+  });
+  S.cur = 0; S.scr = 'play'; S.last = ''; S.msg2 = '';
+}
+function step(n) { const e = S.exp[S.cur]; e.i = n; e.path.push([e.fl, n]); }
+function end(t, keep) {
+  const p = S.cur, e = S.exp[p], o = 1 - p, x = S.exp[o];
+  S.msg2 = ''; S.modal = null;
+  e.run = keep ? (e.run || 0) + 1 : 0;
+  if (keep && S.mode === 'cont' && !e.done && !(isCpu(p) && e.run > 60)) { S.last = `${S.names[p]}：${t}（続けて進めます）`; return render(); }
+  e.run = 0;
+  e.turns++;
+  S.last = `${S.names[p]}：${t}`;
+  const lim = S.mode === 'step' ? 300 : 120;
+  if (!e.done && e.turns >= lim) { e.done = true; e.timeout = true; S.last += `（手番が${lim}回に達したので打ち切り）`; }
+  if (S.exp[0].done && S.exp[1].done) S.scr = 'result';
+  else if (x.done) e.rest = 0;
+  else if (x.rest && !e.done) { x.rest = 0; x.turns++; S.last += `　→ ${S.names[o]}は1回休み`; }
+  else { x.rest = 0; S.cur = o; }
+  render();
+}
+function battle(n, src) {
+  const p = S.cur, e = S.exp[p], d = S.dun[1 - p];
+  const m = src === 'boss' ? 'boss' : src === 'nise' ? 'nise' : d.c[e.fl][n].m;
+  S.modal = {k:'bt', n, src, m, fn:MON[m].n, fs:MON[m].s, ph:0, note: src === 'nise' ? '宝箱はニセバコだった！' + talk('nise') : ''};
+  render();
+}
+function doMove(dir) {
+  if (S.scr !== 'play' || S.modal) return;
+  const p = S.cur, e = S.exp[p], d = S.dun[1 - p];
+  if (e.done) return;
+  const n = nb(e.fl, e.i, dir);
+  if (n < 0) return;
+  const c = d.c[e.fl][n], key = e.fl + ':' + n, where = nm(e.fl, n);
+  e.k[e.fl][n] = 1;
+  if (c && c.t === 'wall') { e.walls++; return end(`${where}は壁だった（減点+1）${talk('wall')}`); }
+  if (c && c.t === 'boss') {
+    if (S.lv === 1) { step(n); e.done = true; e.won = true; return end('迷宮の主のもとにたどり着いた！' + talk('boss')); }
+    if (KEYS.every(k => e.it[k])) return battle(n, 'boss');
+    return end(`${where}に迷宮の主がいる。秘宝が3つそろうまで挑めない`);
+  }
+  if (c && c.t === 'mon' && !e.beat[key]) return battle(n, 'mon');
+  if (c && c.t === 'chest') {
+    if (!e.opened[key]) { S.modal = {k:'chest', n}; return render(); }
+    if (c.c === 'nise' && !e.beat[key]) return battle(n, 'nise');
+  }
+  step(n);
+  if (c && c.t === 'pit') {
+    e.fl = 1; e.i = c.land; e.k[1][c.land] = 1; e.path.push([1, c.land]);
+    return end(`${where}は落とし穴！ 地下室の${nm(1, c.land)}に落ちた${talk('pit')}`);
+  }
+  if (c && c.t === 'stairs') {
+    e.fl = 0; e.i = c.to; e.k[0][c.to] = 1; e.path.push([0, c.to]);
+    return end(`階段を上って、1階の${nm(0, c.to)}に出た`, 1);
+  }
+  end(`${where}へ進んだ`, 1);
+}
+
+/* ---------- 行動（どの端末でも同じ結果になるよう、乱数は行動に含める） ---------- */
+const DROPS = [...USE, 'junk'];
+let ui = '';   // この端末だけの確認画面（'reset' / 'give'）
+const waiting = p => isCpu(p) || (S.vs === 'online' && S.net && p !== S.net.me);
+function apply(a) {
+  const p = S.cur, e = S.exp[p], M = S.modal;
+  switch (a.k) {
+    case 'move': if (M || e.done) return false; doMove(a.d); return true;
+    case 'fight':
+      if (!M || M.k !== 'bt' || M.ph !== 0) return false;
+      M.a = a.a; M.b = a.b; M.ph = 1; M.win = power(e, M.n) + M.a >= M.fs + M.b; render(); return true;
+    case 'reroll':
+      if (!M || M.k !== 'bt' || M.ph !== 1 || M.win || !e.it.potion) return false;
+      e.it.potion--; M.a = a.a; M.win = power(e, M.n) + M.a >= M.fs + M.b; render(); return true;
+    case 'flee':
+      if (!M || M.k !== 'bt' || M.ph !== 0 || !e.it.smoke) return false;
+      e.it.smoke--; end(`けむり玉を使って${M.fn}から逃げた`); return true;
+    case 'finish': {
+      if (!M || M.k !== 'bt' || M.ph !== 1) return false;
+      const key = e.fl + ':' + M.n;
+      let t;
+      if (M.win) {
+        e.beat[key] = 1; delete e.lost[key]; step(M.n);
+        if (M.src === 'boss') { e.done = true; e.won = true; t = '迷宮の主を倒し、さらわれた星読みを助け出した！' + talk('boss'); }
+        else if (a.g === 'junk') t = `${M.fn}を倒したが、落とし物はからっぽの小袋だった`;
+        else { e.it[a.g]++; t = `${M.fn}を倒して、${IT[a.g].n}を手に入れた`; }
+      } else {
+        e.loss++; e.lost[key] = 1; e.rest = 1;
+        e.xp = e.xp || {}; e.xp[key] = (e.xp[key] || 0) + 1;
+        t = `${M.fn}に負けた（減点+1、次の手番は1回休み。次はこの相手に強さ+${e.xp[key]}）${talk('lose')}`;
+      }
+      end(t); return true;
+    }
+    case 'open': {
+      if (!M || M.k !== 'chest') return false;
+      const c = S.dun[1 - p].c[e.fl][M.n];
+      e.opened[e.fl + ':' + M.n] = 1;
+      if (c.c === 'nise') { battle(M.n, 'nise'); return true; }
+      e.it[c.c]++; step(M.n);
+      end(`宝箱を開けて${IT[c.c].n}を手に入れた${KEYS.includes(c.c) ? talk('key') : ''}`, 1); return true;
+    }
+    case 'skip':
+      if (!M || M.k !== 'chest') return false;
+      step(M.n); end(`${nm(e.fl, M.n)}の宝箱を開けずに通り過ぎた`, 1); return true;
+    case 'map': {
+      if (!e.it.map || M) return false;
+      e.it.map--;
+      const n = SZ[e.fl], x = e.i % n, y = e.i / n | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx, Y = y + dy;
+        if (X >= 0 && Y >= 0 && X < n && Y < n) e.k[e.fl][Y * n + X] = 1;
+      }
+      S.msg2 = `${S.names[p]}は地図のかけらで、周りの3×3マスを調べた`;
+      render(); return true;
+    }
+    case 'give':
+      if (e.done) return false;
+      S.modal = null; e.done = true; e.timeout = true; end('探索をあきらめた（減点+10）'); return true;
+  }
+  return false;
+}
+// 行動を短い文字列にして送る： m2 / f35 / r4 / z1 / e / o / s / q / x
+const ACODE = {flee:'e', open:'o', skip:'s', map:'q', give:'x'};
+function encA(a) {
+  if (a.k === 'move') return 'm' + a.d;
+  if (a.k === 'fight') return 'f' + a.a + a.b;
+  if (a.k === 'reroll') return 'r' + a.a;
+  if (a.k === 'finish') return 'z' + DROPS.indexOf(a.g);
+  return ACODE[a.k];
+}
+function decA(t) {
+  if (typeof t !== 'string') return null;
+  const m = /^(?:m([0-3])|f([1-6])([1-6])|r([1-6])|z([0-3])|([eosqx]))$/.exec(t);
+  if (!m) return null;
+  if (m[1]) return {k:'move', d:+m[1]};
+  if (m[2]) return {k:'fight', a:+m[2], b:+m[3]};
+  if (m[4]) return {k:'reroll', a:+m[4]};
+  if (m[5]) return {k:'finish', g:DROPS[+m[5]]};
+  return {k: Object.keys(ACODE).find(k => ACODE[k] === m[6])};
+}
+function act(a, auto) {
+  if (S.scr !== 'play') return;
+  if (!auto && waiting(S.cur)) return;
+  if (S.vs === 'online' && !auto) { S.net.log.push(encA(a)); }
+  apply(a);
+  if (S.vs === 'online' && !auto) netPush();
+}
+
+/* ---------- 2台の端末で遊ぶ（room の presence でやり取り） ---------- */
+const DC = {wall:'#', start:'S', boss:'B', pit:'P', stairs:'T'}, MC = {koke:'k', komori:'m', hone:'h', ishi:'i', yami:'y'}, CC = {sword:'w', shield:'s', seal:'l', potion:'p', map:'q', smoke:'x', nise:'n'};
+function encD(d) {
+  let c = '';
+  const L = [];
+  d.c.forEach((a, f) => a.forEach((x, i) => {
+    if (!x) c += '.';
+    else if (x.t === 'mon') c += MC[x.m];
+    else if (x.t === 'chest') c += CC[x.c];
+    else { c += DC[x.t]; if (x.t === 'pit') L.push([i, x.land]); if (x.t === 'stairs') L.push([144 + i, x.to]); }
+  }));
+  return {c, L};
+}
+function decD(o) {
+  if (!o || typeof o.c !== 'string' || o.c.length !== 180 || !Array.isArray(o.L) || o.L.length > 3) return null;
+  const inv = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [v, k]));
+  const iD = inv(DC), iM = inv(MC), iC = inv(CC), d = blankD();
+  for (let k = 0; k < 180; k++) {
+    const f = k < 144 ? 0 : 1, i = f ? k - 144 : k, ch = o.c[k];
+    if (ch === '.') continue;
+    if (iM[ch]) d.c[f][i] = {t:'mon', m:iM[ch]};
+    else if (iC[ch]) d.c[f][i] = {t:'chest', c:iC[ch]};
+    else if (iD[ch]) {
+      const t = iD[ch];
+      d.c[f][i] = t === 'pit' ? {t, land:-1} : t === 'stairs' ? {t, to:-1} : {t};
+      if (t === 'start') d.start = i;
+      if (t === 'boss') d.boss = i;
+    } else return null;
+  }
+  for (const l of o.L) {
+    if (!Array.isArray(l) || !Number.isInteger(l[0]) || !Number.isInteger(l[1])) return null;
+    const [k, v] = l, f = k < 144 ? 0 : 1, x = d.c[f][f ? k - 144 : k];
+    if (x && x.t === 'pit' && v >= 0 && v < 36) x.land = v;
+    else if (x && x.t === 'stairs' && v >= 0 && v < 144) x.to = v;
+    else return null;
+  }
+  return check(d).length ? null : d;
+}
+let room = null, groom = null, netState = 'idle', netKind = '';
+// Claudeのページで開いたときは room、それ以外（GitHub Pages など）は PeerJS でスマホ同士を直接つなぐ
+function loadPeerJs() {
+  return new Promise((ok, ng) => {
+    if (window.Peer) return ok();
+    const t = document.createElement('script');
+    t.src = window.__bdPeerSrc || 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+    t.onload = () => ok(); t.onerror = () => ng(new Error('peerjs'));
+    document.head.appendChild(t);
+  });
+}
+function peerRoom(code, isHost) {
+  const id = 'blind-dungeon-v1-' + code, opts = window.__bdPeerOpts || {};
+  let mine = {}, peer = null, dead = false;
+  const others = new Map(), conns = new Map(), hs = [];
+  const fire = () => {
+    const ps = [{peer:'me', isMe:true, presence:mine, updatedAt:Date.now()}, ...[...others].map(([k, v]) => ({peer:k, isMe:false, presence:v.p, updatedAt:v.t}))];
+    hs.forEach(h => h({peers:ps}));
+  };
+  const sendAll = () => { for (const c of conns.values()) if (c.open) try { c.send({p:mine}); } catch (err) {} };
+  const connect = () => {
+    if (dead || isHost || !peer || peer.destroyed || peer.disconnected) return;
+    if ([...conns.values()].some(c => c.open)) return;
+    attach(peer.connect(id, {reliable:true}));
+  };
+  function attach(c) {
+    conns.set(c.peer, c);
+    c.on('open', () => { try { c.send({p:mine}); } catch (err) {} });
+    c.on('data', m => { if (m && typeof m === 'object' && m.p && typeof m.p === 'object') { others.set(c.peer, {p:m.p, t:Date.now()}); fire(); } });
+    c.on('close', () => { if (conns.get(c.peer) === c) conns.delete(c.peer); others.delete(c.peer); fire(); if (!dead) setTimeout(connect, 1500); });
+    c.on('error', () => {});
+  }
+  const api = {
+    start: () => new Promise((ok, ng) => {
+      peer = isHost ? new Peer(id, opts) : new Peer(opts);
+      peer.on('open', () => { ok(); connect(); });
+      peer.on('connection', c => { if (!isHost) return c.close(); attach(c); });
+      peer.on('disconnected', () => { if (!dead) setTimeout(() => { try { peer.reconnect(); } catch (err) {} }, 1500); });
+      peer.on('error', err => {
+        if (err.type === 'peer-unavailable') { conns.clear(); if (!dead) setTimeout(connect, 2500); }
+        else if (err.type === 'unavailable-id' || !peer.open) { try { peer.destroy(); } catch (e) {} ng(err); }
+      });
+    }),
+    onPeers: h => { hs.push(h); setTimeout(fire, 0); return () => {}; },
+    presence: async patch => { mine = {...mine, ...patch}; for (const k in patch) if (patch[k] === null) delete mine[k]; sendAll(); },
+    leave: async () => { dead = true; try { peer && peer.destroy(); } catch (err) {} },
+    peers: () => []
+  };
+  setInterval(() => { if (!dead) sendAll(); }, 5000);
+  return api;
+}
+async function netStart() {
+  if (groom || netState === 'connecting') return;
+  netState = 'connecting'; render();
+  room = null;
+  try {
+    if (window.__bdMockRoom) { room = window.__bdMockRoom; netKind = 'mock'; }
+    else if (window.claude && window.claude.use) { room = await window.claude.use('room'); netKind = 'claude'; }
+    else { await loadPeerJs(); netKind = 'peer'; }
+  } catch (err) { room = null; }
+  if (netKind === 'peer' && window.Peer) {
+    for (let k = 0; k < 8 && !groom; k++) {
+      const r = peerRoom(S.net.code, S.net.me === 0);
+      try { await r.start(); groom = r; }
+      catch (err) {
+        // 部屋番号が使用中：始める前なら番号を変え、途中ならしばらく待ってやり直す
+        if (S.scr === 'lobby' && S.net.me === 0 && err && err.type === 'unavailable-id') S.net.code = String(1000 + Math.floor(Math.random() * 9000));
+        else await new Promise(ok => setTimeout(ok, 4000));
+      }
+    }
+    if (!groom) { netState = 'none'; return render(); }
+  } else {
+    if (!room) { netState = 'none'; return render(); }
+    try { groom = await room.join('bd-' + S.net.code); } catch (err) { groom = room; }
+  }
+  netState = 'ok';
+  groom.onPeers(ch => netPeers(ch.peers), () => { netState = 'none'; render(); });
+  netPush(); render();
+}
+const inviteUrl = () => location.origin + location.pathname + '?room=' + S.net.code;
+const inviteCode = (() => { try { const c = new URLSearchParams(location.search).get('room'); return /^[0-9]{4}$/.test(c || '') ? c : ''; } catch (err) { return ''; } })();
+function netPhase() { return S.scr === 'lobby' ? 'lobby' : S.scr === 'build' ? 'build' : 'ready'; }
+function netPush() {
+  if (!groom || S.vs !== 'online') return;
+  const n = S.net, log = n.log.slice(-200);
+  groom.presence({bd: {g:n.code, r:n.round, s:n.me, nm:S.names[n.me], lv:S.lv, mode:S.mode, ph:netPhase(),
+    dun: n.ready ? encD(S.dun[n.me]) : null, b: n.log.length - log.length, a: log}}).catch(() => {});
+}
+function netPeers(peers) {
+  if (S.vs !== 'online' || !S.net) return;
+  const n = S.net, them = 1 - n.me;
+  const opp = peers.filter(p => !p.isMe && p.presence && p.presence.bd && p.presence.bd.g === n.code && p.presence.bd.s === them)
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const was = n.oppSeen;
+  n.oppSeen = !!opp;
+  if (!opp) { if (was) render(); return; }
+  const o = opp.presence.bd;
+  if (typeof o.nm === 'string' && o.nm.trim()) S.names[them] = o.nm.replace(/[\u0000-\u001f]/g, '').slice(0, 10);
+  if (n.me === 1 && (S.scr === 'lobby' || S.scr === 'build') && [1, 2, 3].includes(o.lv)) { S.lv = o.lv; S.mode = o.mode === 'step' ? 'step' : 'cont'; }
+  if (S.scr === 'lobby') { S.scr = 'build'; S.bld = n.me; }
+  if (o.r !== n.round) { n.oppRound = o.r; return render(); }
+  n.oppRound = o.r;
+  if (o.ph === 'ready' && o.dun && !n.oppDun) {
+    const d = decD(o.dun);
+    if (d) n.oppDun = d; else n.err = '相手の迷宮を読み込めませんでした。2人とも「最初から」でやり直してください。';
+  }
+  if (S.scr === 'wait' && n.ready && n.oppDun) { S.dun[them] = n.oppDun; startPlay(); }
+  if ((S.scr === 'play' || S.scr === 'result') && Array.isArray(o.a) && Number.isInteger(o.b)) {
+    if (n.applied < o.b) n.err = '相手とのやり取りが途切れました。2人とも「最初から」でやり直してください。';
+    else for (let k = n.applied - o.b; k < o.a.length; k++) {
+      const a = decA(o.a[k]);
+      if (!a || S.cur !== them || !apply(a)) { n.err = '相手の画面と食い違いが出ました。2人とも「最初から」でやり直してください。'; break; }
+      n.applied++;
+    }
+  }
+  render();
+}
+function netLeave() { if (groom && groom !== room) groom.leave().catch(() => {}); else if (groom) groom.presence({bd: null}).catch(() => {}); groom = null; netState = 'idle'; }
+
+/* ---------- CPU ---------- */
+const isCpu = p => S.vs === 'cpu' && (p === 1 || !!window.__bdBoth);
+const CPU = {weak:{n:'よわい', tries:1, rand:.35}, normal:{n:'ふつう', tries:6, rand:.1}, strong:{n:'つよい', tries:30, rand:0}};
+function routeLen(d) {
+  const dist = [new Map([[d.start, 0]]), new Map()], q = [[0, d.start]];
+  let boss = 0, keys = 0;
+  while (q.length) {
+    const [f, i] = q.shift(), g = dist[f].get(i);
+    for (let k = 0; k < 4; k++) {
+      const n = nb(f, i, k);
+      if (n < 0) continue;
+      const c = d.c[f][n];
+      if (c && c.t === 'wall') continue;
+      if (c && c.t === 'boss') { boss = boss || g + 1; continue; }
+      if (c && c.t === 'chest' && KEYS.includes(c.c)) keys += g + 1;
+      let nf = f, ni = n;
+      if (c && c.t === 'pit') { nf = 1; ni = c.land; } else if (c && c.t === 'stairs') { nf = 0; ni = c.to; }
+      if (dist[nf].has(ni)) continue;
+      dist[nf].set(ni, g + 1); q.push([nf, ni]);
+    }
+  }
+  return boss + keys * .5;
+}
+const PERS = {
+  kind: {n:'やさしい', desc:'見つけやすい秘宝、入口には弱いモンスター。ニセバコなし'},
+  mean: {n:'いじわる', desc:'モンスターに守られたニセバコ、遠くに隠した秘宝、通り道をふさぐモンスター'},
+  odd: {n:'ひねくれ', desc:'毎回ちがう変な作戦で迷宮を作る'}
+};
+const TALK = {
+  kind: {wall:'あっ、そこは壁だよ。ゆっくりでいいからね', nise:'ごめんね、それはニセバコ…', pit:'落とし穴！ 地下にも何かあるかも', lose:'惜しい！ もう一回がんばって', key:'やったね、秘宝だ！', boss:'おめでとう！ よくたどり着いたね'},
+  mean: {wall:'壁でーす。ふふっ', nise:'開けると思った。ニセバコでした', pit:'いらっしゃい、地下室へ', lose:'まだまだだね', key:'……それ、見つけちゃうんだ', boss:'くっ、覚えてなさい'},
+  odd: {wall:'壁やでー', nise:'知ってた？ 知ってたよね？', pit:'そこ落とし穴。下もゆっくり見ていってや', lose:'どっちが曲がってるんやろな', key:'それ、本物かどうか……いや本物やけど', boss:'なんでたどり着けるん！？'}
+};
+const talk = k => S.vs === 'cpu' && S.cur === 0 ? `　CPU「${TALK[S.pers][k]}」` : '';
+function distMap(d) {
+  const dist = [new Map([[d.start, 0]]), new Map()], q = [[0, d.start]];
+  while (q.length) {
+    const [f, i] = q.shift(), g = dist[f].get(i);
+    for (let k = 0; k < 4; k++) {
+      const n = nb(f, i, k);
+      if (n < 0) continue;
+      const c = d.c[f][n];
+      if (c && (c.t === 'wall' || c.t === 'boss')) continue;
+      let nf = f, ni = n;
+      if (c && c.t === 'pit') { nf = 1; ni = c.land; } else if (c && c.t === 'stairs') { nf = 0; ni = c.to; }
+      if (!dist[nf].has(ni)) { dist[nf].set(ni, g + 1); q.push([nf, ni]); }
+    }
+  }
+  return dist;
+}
+function bossPath(d) {
+  const prev = new Map([[d.start, -1]]), q = [d.start];
+  let end = -1;
+  while (q.length && end < 0) {
+    const i = q.shift();
+    for (let k = 0; k < 4; k++) {
+      const n = nb(0, i, k);
+      if (n < 0 || prev.has(n)) continue;
+      const c = d.c[0][n];
+      if (c && c.t === 'boss') { end = i; break; }
+      if (c && (c.t === 'wall' || c.t === 'pit')) continue;
+      prev.set(n, i); q.push(n);
+    }
+  }
+  const p = [];
+  for (let i = end; i >= 0 && i !== d.start; i = prev.get(i)) p.unshift(i);
+  return p;
+}
+function arrange(d, pers) {
+  const items = [];
+  d.c.forEach(a => a.forEach((c, i) => { if (c && (c.t === 'mon' || c.t === 'chest')) { items.push(c); a[i] = null; } }));
+  const mons = items.filter(c => c.t === 'mon').sort((a, b) => MON[a.m].s - MON[b.m].s);
+  const keys = items.filter(c => c.t === 'chest' && KEYS.includes(c.c)), others = items.filter(c => c.t === 'chest' && !KEYS.includes(c.c));
+  const res = new Set();
+  d.c[0].forEach(c => { if (c && c.t === 'pit') res.add('1:' + c.land); });
+  d.c[1].forEach(c => { if (c && c.t === 'stairs') res.add('0:' + c.to); });
+  const dist = distMap(d);
+  const free = f => [...dist[f].keys()].filter(i => !d.c[f][i] && !res.has(f + ':' + i) && dist[f].get(i) >= 2).sort((a, b) => dist[f].get(a) - dist[f].get(b));
+  const isFree = (f, i) => i >= 0 && !d.c[f][i] && !res.has(f + ':' + i) && dist[f].has(i) && i !== d.start;
+  const put = (f, i, c) => { if (c && isFree(f, i)) { d.c[f][i] = c; return true; } return false; };
+  const putAt = (c, q, f = 0) => { if (!c) return; const L = free(f); if (!L.length) return; const j = Math.min(L.length - 1, Math.max(0, Math.round(q * (L.length - 1)))); put(f, L[j], c); };
+  const putRnd = c => { const L = free(0); if (L.length) put(0, rnd(L), c); };
+  const dead = (f, i) => [0, 1, 2, 3].filter(k => { const m = nb(f, i, k); return m >= 0 && !(d.c[f][m] && d.c[f][m].t === 'wall'); }).length === 1;
+  let note = '';
+  if (pers === 'kind') {
+    others.forEach(c => { if (c.c === 'nise') c.c = rnd(USE); });
+    [.25, .4, .55].forEach((q, k) => putAt(keys[k], q));
+    [.15, .7, .85].forEach((q, k) => putAt(others[k], q));
+    [.2, .35, .5, .65, .8, .95].forEach((q, k) => putAt(mons[k], q));
+    note = mons.length ? '秘宝は見つけやすい場所に、モンスターは奥ほど強く' : '秘宝は見つけやすい場所に、ニセバコなし';
+  } else if (pers === 'mean') {
+    others.forEach((c, k) => { c.c = k < 2 ? 'nise' : c.c === 'nise' ? rnd(USE) : c.c; });
+    const nise = others.filter(c => c.c === 'nise'), rest = others.filter(c => c.c !== 'nise');
+    const ks = [...keys];
+    const b1 = free(1);
+    if (b1.length && ks.length) put(1, b1[b1.length - 1], ks.shift());
+    const deadFar = free(0).filter(i => dead(0, i)).reverse();
+    ks.forEach(c => { if (!(deadFar.length && put(0, deadFar.shift(), c))) putAt(c, .95); });
+    const deadNear = free(0).filter(i => dead(0, i) && dist[0].get(i) >= 3);
+    const ms = [...mons].reverse();
+    nise.forEach(c => {
+      const i = deadNear.length ? deadNear.shift() : -1;
+      if (i < 0 || !put(0, i, c)) return putAt(c, .3);
+      for (let k = 0; k < 4 && ms.length; k++) { const m = nb(0, i, k); if (isFree(0, m)) put(0, m, ms.shift()); }
+    });
+    const path = bossPath(d).filter(i => isFree(0, i) && dist[0].get(i) >= 2);
+    ms.forEach((c, k) => { const j = Math.floor((k + 1) * path.length / (ms.length + 1)); if (!(path.length && put(0, path[j], c))) putRnd(c); });
+    rest.forEach(putRnd);
+    note = mons.length ? 'ニセバコはモンスターに守らせ、秘宝は遠くに隠す' : 'ニセバコは行き止まりに、秘宝は遠くに隠す';
+  } else {
+    const quirks = mons.length ? ['sign', 'lobby'] : ['lobby'];
+    if (free(1).length >= 3) quirks.push('cellar');
+    const q = rnd(quirks);
+    if (q === 'sign') {
+      const path = bossPath(d).filter(i => isFree(0, i) && dist[0].get(i) >= 2);
+      mons.forEach((c, k) => { if (!put(0, path[k], c)) putRnd(c); });
+      [...keys, ...others].forEach(putRnd);
+      note = 'モンスターのサイン会（入口から行列）';
+    } else if (q === 'lobby') {
+      others.forEach((c, k) => { c.c = k < 1 ? 'nise' : c.c; });
+      const near = free(0);
+      [...keys, ...others].sort(() => Math.random() - .5).forEach(c => { if (!(near.length && put(0, near.shift(), c))) putRnd(c); });
+      mons.forEach((c, k) => putAt(c, .7 + .05 * k));
+      note = '宝箱は全部入口に（どれが本物？）';
+    } else {
+      const b1 = free(1).sort(() => Math.random() - .5);
+      keys.forEach(c => { if (!(b1.length && put(1, b1.shift(), c))) putRnd(c); });
+      [...others, ...mons].forEach(putRnd);
+      note = '秘宝は全部地下室';
+    }
+  }
+  const placed = counts(d);
+  if (placed.mon !== mons.length || placed.chest !== keys.length + others.length || check(d).length) return null;
+  d.note = items.length ? note : '';
+  return d;
+}
+function genCpu() {
+  let best = null, bs = -1;
+  for (let k = 0; k < CPU[S.cpu].tries; k++) {
+    const base = gen(), d = arrange(JSON.parse(JSON.stringify(base)), S.pers) || base;
+    const v = routeLen(d) + (d.note ? 1000 : 0);
+    if (v > bs) { bs = v; best = d; }
+  }
+  return best;
+}
+const winP = (a, b) => { let w = 0; for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) if (a + x >= b + y) w++; return w / 36; };
+function cpuDir() {
+  const p = S.cur, e = S.exp[p], d = S.dun[1 - p], f = e.fl, n = SZ[f], N = n * n;
+  const valid = [0, 1, 2, 3].filter(k => { const m = nb(f, e.i, k); return m >= 0 && !(e.k[f][m] && d.c[f][m] && d.c[f][m].t === 'wall'); });
+  if (Math.random() < CPU[S.cpu].rand && valid.length) return rnd(valid);
+  const keysAll = S.lv === 1 || KEYS.every(k => e.it[k]);
+  const look = i => e.k[f][i] ? d.c[f][i] : undefined;
+  const wallNb = i => [0, 1, 2, 3].reduce((a, k) => { const m = nb(f, i, k); return a + (m >= 0 && e.k[f][m] && d.c[f][m] && d.c[f][m].t === 'wall' ? 1 : 0); }, 0);
+  const guess = S.cpu === 'strong' ? .9 : S.cpu === 'normal' ? .4 : 0;
+  const cost = i => {
+    if (!e.k[f][i]) return 1 + guess * wallNb(i);
+    const c = d.c[f][i], key = f + ':' + i;
+    if (!c || c.t === 'start' || c.t === 'stairs') return 1;
+    if (c.t === 'wall') return Infinity;
+    if (c.t === 'boss') return keysAll ? 1 : Infinity;
+    if (c.t === 'mon') return e.beat[key] ? 1 : winP(str(e) + ((e.xp || {})[key] || 0), MON[c.m].s) >= .5 ? 3 : 9;
+    if (c.t === 'chest') return c.c === 'nise' && e.opened[key] && !e.beat[key] ? 7 : 1;
+    if (c.t === 'pit') return 40;
+    return 1;
+  };
+  const dist = Array(N).fill(Infinity), prev = Array(N).fill(-1), done = Array(N).fill(false);
+  dist[e.i] = 0;
+  for (;;) {
+    let u = -1;
+    for (let i = 0; i < N; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+    if (u < 0) break;
+    done[u] = true;
+    const c = look(u);
+    if (u !== e.i && (!e.k[f][u] || (c && ['boss', 'pit', 'stairs'].includes(c.t)))) continue;
+    for (let k = 0; k < 4; k++) {
+      const m = nb(f, u, k);
+      if (m < 0) continue;
+      const g = dist[u] + cost(m) + Math.random() * .01;
+      if (g < dist[m]) { dist[m] = g; prev[m] = u; }
+    }
+  }
+  const score = i => {
+    if (dist[i] === Infinity || i === e.i) return Infinity;
+    const c = look(i), key = f + ':' + i;
+    if (!e.k[f][i]) return keysAll && f === 0 ? 100 + dist[i] + Math.abs(i % 12 - d.boss % 12) + Math.abs((i / 12 | 0) - (d.boss / 12 | 0)) : dist[i];
+    if (!c) return Infinity;
+    if (c.t === 'boss') return keysAll ? dist[i] - 100 : Infinity;
+    if (c.t === 'chest' && !e.opened[key] && !keysAll) return dist[i] - 6;
+    if (c.t === 'stairs') return keysAll ? dist[i] - 100 : dist[i] + 30;
+    if (c.t === 'pit') return keysAll ? dist[i] + 200 : dist[i] + 50;
+    return Infinity;
+  };
+  let t = -1;
+  for (let i = 0; i < N; i++) if (score(i) < Infinity && (t < 0 || score(i) < score(t))) t = i;
+  if (t < 0) return valid.length ? rnd(valid) : 0;
+  while (prev[t] !== e.i && prev[t] >= 0) t = prev[t];
+  for (let k = 0; k < 4; k++) if (nb(f, e.i, k) === t) return k;
+  return valid.length ? rnd(valid) : 0;
+}
+let cpuTimer = null;
+window.__bd = {gen, arrange, check, counts, setLv: v => { S.lv = v; }, state: () => S};
+function cpuTick() {
+  cpuTimer = null;
+  if (S.scr !== 'play' || !isCpu(S.cur)) return;
+  const e = S.exp[S.cur], M = S.modal;
+  if (e.done) return;
+  if (M) {
+    if (M.k === 'chest') {
+      const all = KEYS.every(k => e.it[k]);
+      const open = S.pers === 'kind' ? true : S.pers === 'mean' ? !all : (!all || Math.random() < .5);
+      return act({k: open ? 'open' : 'skip'}, true);
+    }
+    if (M.k === 'bt') {
+      if (M.ph === 0) return e.it.smoke && winP(power(e, M.n), M.fs) < .25 ? act({k:'flee'}, true) : act({k:'fight', a:d6(), b:d6()}, true);
+      return !M.win && e.it.potion ? act({k:'reroll', a:d6()}, true) : act({k:'finish', g:rnd(DROPS)}, true);
+    }
+    return;
+  }
+  act({k:'move', d:cpuDir()}, true);
+}
+function cpuSchedule() {
+  if (cpuTimer || S.scr !== 'play' || !isCpu(S.cur) || S.exp[S.cur].done) return;
+  if (ui) return;
+  const fast = window.__bdFast;
+  cpuTimer = setTimeout(cpuTick, fast ? 0 : S.modal ? 1100 : 420);
+}
+
+/* ---------- 画面 ---------- */
+function board(d, f, mode, e) {
+  const n = SZ[f];
+  let h = `<div class="board${f ? ' small' : ''}" style="--n:${n}"><span></span>`;
+  for (let x = 0; x < n; x++) h += `<span class="lab">${COLS[f][x]}</span>`;
+  const vis = new Set((e ? e.path : []).filter(q => q[0] === f).map(q => q[1]));
+  const adj = {};
+  if (mode === 'play' && e.fl === f) for (let k = 0; k < 4; k++) { const m = nb(f, e.i, k); if (m >= 0) adj[m] = k; }
+  const marks = new Set();
+  if (mode === 'build' || mode === 'reveal') {
+    if (f === 1) d.c[0].forEach(x => { if (x && x.t === 'pit' && x.land >= 0) marks.add(x.land); });
+    else d.c[1].forEach(x => { if (x && x.t === 'stairs' && x.to >= 0) marks.add(x.to); });
+  }
+  for (let i = 0; i < n * n; i++) {
+    if (i % n === 0) h += `<span class="lab">${(i / n | 0) + 1}</span>`;
+    const c = d.c[f][i], key = f + ':' + i;
+    let cls = 'c', inner = '';
+    if ((mode === 'play' || mode === 'watch') && !e.k[f][i]) cls += ' unk';
+    else {
+      cls += c && c.t === 'wall' ? ' wall' : ' floor';
+      if (mode === 'build') inner = sprOf(c);
+      else if (mode === 'reveal') inner = c && c.t === 'chest' ? SP[c.c] : sprOf(c);
+      else if (c) {
+        if (c.t === 'mon') inner = e.beat[key] ? `<i class="gone">${SP[c.m]}</i>` : SP[c.m];
+        else if (c.t === 'chest') inner = !e.opened[key] ? SP.chest : c.c === 'nise' && !e.beat[key] ? SP.nise : SP.open;
+        else if (c.t === 'boss') inner = e.won ? `<i class="gone">${SP.boss}</i>` : SP.boss;
+        else inner = sprOf(c);
+      }
+    }
+    if (vis.has(i)) cls += ' trail';
+    if (marks.has(i)) cls += ' mark';
+    if (e && mode !== 'build' && e.fl === f && e.i === i) inner += `<span class="me">${SP.hero}</span>`;
+    const lab = nm(f, i);
+    if (mode === 'build') h += `<button class="${cls}" data-f="${f}" data-i="${i}" aria-label="${lab}">${inner}</button>`;
+    else if (mode === 'play' && i in adj) h += `<button class="${cls} adj" data-dir="${adj[i]}" aria-label="${lab}へ進む">${inner}</button>`;
+    else h += `<div class="${cls}" role="img" aria-label="${lab}">${inner}</div>`;
+  }
+  return h + '</div>';
+}
+function linksOf(d) {
+  const l = [];
+  d.c[0].forEach((c, i) => { if (c && c.t === 'pit') l.push(`落とし穴 ${nm(0, i)} → ${c.land >= 0 ? nm(1, c.land) : '落下先が未設定'}`); });
+  d.c[1].forEach((c, i) => { if (c && c.t === 'stairs') l.push(`階段 ${nm(1, i)} → 1階 ${c.to >= 0 ? nm(0, c.to) : '出口が未設定'}`); });
+  return l.length ? `<ul class="links">${l.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
+}
+function die(n) {
+  const P = {1:[4], 2:[0,8], 3:[0,4,8], 4:[0,2,6,8], 5:[0,2,4,6,8], 6:[0,2,3,5,6,8]}[n];
+  return `<span class="die" role="img" aria-label="サイコロ ${n}">${Array.from({length:9}, (_, k) => `<span class="${P.includes(k) ? 'p' : ''}"></span>`).join('')}</span>`;
+}
+function vInvite() {
+  return `<header class="band"><div><h1>ブラインド・ダンジョン</h1>
+    <p class="sub">部屋 ${inviteCode} に招待されています。見えない迷宮を作り合い、相手の迷宮を手探りで攻略する2人用ゲームです。</p>
+    <div class="parade">${['koke', 'nise', 'boss'].map(m => `<div class="mon">${SP[m]}<b>${MON[m].n}</b></div>`).join('')}</div></div></header>
+  <div class="wrap"><section class="panel" style="max-width:520px">
+    <label for="n0">あなたの名前<input id="n0" maxlength="10" value="${esc(S.names[0] === 'プレイヤー1' ? '' : S.names[0])}" placeholder="例：ミケ"></label>
+    <button class="main" data-act="goInvite">部屋 ${inviteCode} に入る</button>
+    <p class="hint">難易度と手番の進め方は、部屋を作った人の設定になります。</p>
+  </section></div>`;
+}
+function vTitle() {
+  if (inviteCode) return vInvite();
+  const roster = [...BUILD_MON, 'nise', 'boss'].map(m => `<div class="mon">${SP[m]}<b>${MON[m].n}</b><span>強さ ${MON[m].s}</span></div>`).join('');
+  return `<header class="band"><div>
+    <h1>ブラインド・ダンジョン</h1>
+    <p class="sub">見えない迷宮を作り合い、相手の迷宮を手探りで攻略する2人用ゲームの試作版です。1台のスマホを交代で使うか、2台のスマホで対戦するか、CPUと対戦します。</p>
+    <div class="parade">${roster}</div>
+  </div></header>
+  <div class="wrap"><div class="two">
+    <section class="panel">
+      <h2>だれが遊ぶ？</h2>
+      <label for="n0">${S.vs !== 'human' || inviteCode ? 'あなたの名前' : '1人目の名前'}<input id="n0" maxlength="10" value="${esc(S.names[0])}"></label>
+      <label for="vs">対戦相手<select id="vs"><option value="human" ${S.vs === 'human' ? 'selected' : ''}>人と対戦（1台を交代で使う）</option><option value="cpu" ${S.vs === 'cpu' ? 'selected' : ''}>CPUと対戦</option><option value="online" ${S.vs === 'online' ? 'selected' : ''}>別々のスマホで対戦（同じ部屋番号で）</option></select></label>
+      ${S.vs === 'cpu' ? `<label for="cpu">CPUの強さ<select id="cpu">${Object.entries(CPU).map(([k, v]) => `<option value="${k}" ${S.cpu === k ? 'selected' : ''}>${v.n}</option>`).join('')}</select></label>`
+        + `<label for="pers">CPUの性格<select id="pers">${Object.entries(PERS).map(([k, v]) => `<option value="${k}" ${S.pers === k ? 'selected' : ''}>${v.n}：${v.desc}</option>`).join('')}</select></label>`
+        : S.vs === 'online' ? '<p class="hint">部屋を作った人の難易度と手番の進め方で遊びます。</p>'
+        : `<label for="n1">2人目の名前<input id="n1" maxlength="10" value="${esc(S.names[1])}"></label>`}
+      <label for="lv">難易度<select id="lv">${[[1,'かんたん：壁だけ。ボスにたどり着けば終わり'],[2,'ふつう：宝箱の秘宝を集めてボスを倒す'],[3,'むずかしい：モンスターも出る']].map(([v,l]) => `<option value="${v}" ${S.lv === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label for="mode">手番の進め方<select id="mode"><option value="cont" ${S.mode === 'cont' ? 'selected' : ''}>壁にぶつかるまで続けて進む</option><option value="step" ${S.mode === 'step' ? 'selected' : ''}>1マス進むごとに交代</option></select></label>
+      ${inviteCode ? `<p class="note">部屋 ${inviteCode} に招待されています。名前を入れて「部屋に入る」を押してください。</p><button class="main" data-act="goInvite">部屋 ${inviteCode} に入る</button>` : '<button class="main" data-act="go">迷宮づくりを始める</button>'}
+    </section>
+    <section class="panel">
+      <h2>遊び方</h2>
+      <ol class="rules">
+        <li><b>迷宮を作る</b>　相手に見せずに、壁（40マスまで）、スタート、ボスを置きます。難易度に応じて、宝箱6個（3個には秘宝：星の剣・月の盾・封印の鍵）とモンスター6体（強さの合計24まで）も置きます。落とし穴と地下室の階段は好みで。</li>
+        <li><b>手探りで進む</b>　相手の迷宮を交代で進みます。壁にぶつかると減点1で、手番も終わり。モンスターとは「強さ＋サイコロ」で勝負し、同点なら仕掛けた側の勝ち。負けると減点1と1回休みです。</li>
+        <li><b>ボスを倒す</b>　秘宝を3つそろえて迷宮の主を倒したら探索は終わりです。2人とも終わったら答え合わせ。減点の少ない人が勝ちです。</li>
+      </ol>
+    </section>
+  </div></div>`;
+}
+function vBuild() {
+  const p = S.bld, d = S.dun[p], r = counts(d), pr = check(d), me = esc(S.names[p]), you = esc(S.names[1 - p]);
+  const tools = [['wall','壁'], ['mon','モンスター'], ['chest','宝箱'], ['pit','落とし穴'], ['stairs','階段'], ['start','スタート'], ['boss','ボス'], ['erase','消す']]
+    .filter(([t]) => !(t === 'mon' && S.lv < 3) && !(t === 'chest' && S.lv < 2)).map(([t, l]) => `<button data-tool="${t}" aria-pressed="${S.tool === t}">${l}</button>`).join('');
+  const monOpt = BUILD_MON.map(m => `<option value="${m}" ${S.mon === m ? 'selected' : ''}>${MON[m].n}（強さ${MON[m].s}）</option>`).join('');
+  const chestOpt = [...KEYS, ...USE, 'nise'].map(c => `<option value="${c}" ${S.chest === c ? 'selected' : ''}>${IT[c].n}</option>`).join('');
+  const pend = S.pend ? `<p class="note">${S.pend.t === 'pit' ? '地下室で、落とし穴の落下先のマスを選んでください' : '1階で、階段の出口のマスを選んでください'}</p>` : '';
+  const row = (l, v, ok) => `<dt>${l}</dt><dd class="${ok ? 'ok' : ''}">${v}</dd>`;
+  return `<div class="wrap">
+    <div class="bar"><div><h2>${me}の迷宮づくり</h2><p class="hint">${S.vs === 'online' ? `${esc(S.names[1 - S.net.me])}さんも自分のスマホで迷宮を作っています` : S.vs === 'cpu' ? `完成すると、CPUも迷宮を作ります（${PERS[S.pers].n}・${CPU[S.cpu].n}）` : `${you}さんは画面を見ないでください`}</p></div><button data-act="reset">最初から</button></div>
+    <div class="bgrid">
+      <section>
+        <h3>1階（12×12）</h3>${board(d, 0, 'build')}
+        <h3>地下室（6×6）落とし穴に落ちた人だけが来る部屋</h3>${board(d, 1, 'build')}
+        ${linksOf(d)}
+      </section>
+      <aside class="panel">
+        <div class="tools" role="group" aria-label="置くもの">${tools}</div>
+        ${S.lv >= 3 ? `<label for="selMon">モンスターの種類<select id="selMon">${monOpt}</select></label>` : ''}
+        ${S.lv >= 2 ? `<label for="selChest">宝箱の中身<select id="selChest">${chestOpt}</select></label>` : ''}
+        <p class="hint">マスをタップすると置けます。置いてあるものの上に置くと入れ替わります。壁をもう一度タップすると消えます。</p>
+        ${pend}${S.msg ? `<p class="note">${esc(S.msg)}</p>` : ''}
+        <dl class="count">
+          ${row('壁', `${r.wall} / 40`, true)}
+          ${S.lv >= 3 ? row('モンスター', `${r.mon} / 6（強さ ${r.sum} / 24）`, r.mon === 6) : ''}
+          ${S.lv >= 2 ? row('宝箱', `${r.chest} / 6（ニセバコ ${r.nise} / 2）`, r.chest === 6) : ''}
+          ${row('落とし穴', `${r.pit}（0〜2個）`, true)}
+          ${row('階段', `${r.stairs} / 1`, r.pit === 0 || r.stairs === 1)}
+          ${row('スタート・ボス', `${d.start >= 0 ? '済' : '未'}・${d.boss >= 0 ? '済' : '未'}`, d.start >= 0 && d.boss >= 0)}
+        </dl>
+        ${pr.length ? `<ul class="probs">${pr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="ok">ルールどおりの迷宮です。完成できます。</p>'}
+        <div class="row" style="justify-content:flex-start">
+          <button data-act="auto">おまかせで作る</button>
+          <button data-act="clearAll">全部消す</button>
+          <button class="main" data-act="done" ${pr.length ? 'disabled' : ''}>完成</button>
+        </div>
+      </aside>
+    </div></div>`;
+}
+function vLobby() {
+  const n = S.net;
+  if (!n) return `<div class="wrap"><div class="bar"><h2 class="px">別々のスマホで対戦</h2><button data-act="title">タイトルへ</button></div>
+    <div class="two"><section class="panel"><h2>部屋を作る</h2><p>部屋番号が出るので、相手に伝えます。</p><button class="main" data-act="host">部屋を作る</button></section>
+    <section class="panel"><h2>部屋に入る</h2><label for="code">相手から聞いた部屋番号（4けた）<input id="code" inputmode="numeric" maxlength="4" autocomplete="off"></label><button class="main" data-act="joinRoom">部屋に入る</button>${S.msg ? `<p class="note">${esc(S.msg)}</p>` : ''}</section></div></div>`;
+  const st = netState === 'none' ? `<p class="note">${netKind === 'claude' ? 'この画面では相手とつながれません。Claudeにサインインした状態で、共有されたページを開いているか確かめてください。' : '相手とつなぐ仕組みに接続できませんでした。インターネットにつながっているか確かめて、「やめる」から入り直してください。'}</p>`
+    : netState === 'ok' ? '<p>つながりました。相手が部屋に入るのを待っています…</p>' : '<p>接続しています…</p>';
+  return `<section class="hand"><div class="big">${SP.hero}</div><h1>部屋番号 ${esc(n.code)}</h1>
+    <p class="sub">${n.me === 0 ? (netKind === 'claude' || netKind === 'mock' ? 'この番号を相手に伝えて、相手のスマホで「部屋に入る」から入力してもらいます。' : '下の招待リンクを相手に送ってください。相手はリンクを開くだけで入れます（部屋番号を伝えて「部屋に入る」から入力してもらってもOK）。') : '部屋を作った人とつながるのを待っています。'}</p>
+    ${n.me === 0 && netKind === 'peer' && netState === 'ok' ? `<p class="note" style="word-break:break-all">${esc(inviteUrl())}</p><div class="row"><button class="main" data-act="copyLink">招待リンクをコピー</button>${navigator.share ? '<button data-act="shareLink">共有…</button>' : ''}</div>${S.msg ? `<p>${esc(S.msg)}</p>` : ''}` : ''}${st}
+    <button data-act="title">やめる</button></section>`;
+}
+function vWait() {
+  return `<section class="hand"><div class="big">${SP.chest}</div><h1>迷宮ができました</h1>
+    <p class="sub">${esc(S.names[1 - S.net.me])}さんの完成を待っています。そろったら自動で探索が始まります。</p>
+    ${!S.net.oppSeen ? '<p class="note">相手の画面とつながっていません。</p>' : ''}${S.net.err ? `<p class="note">${esc(S.net.err)}</p>` : ''}
+    <button data-act="unready">迷宮を手直しする</button></section>`;
+}
+function vHand() {
+  if (S.hand === 'play') return `<section class="hand"><div class="big">${SP.boss}</div><h1>探索開始</h1>
+    <p class="sub">${S.vs === 'cpu' ? `${PERS[S.pers].n}CPUも迷宮を作りました。${esc(S.names[0])}さんはCPUの迷宮を、CPUは${esc(S.names[0])}さんの迷宮を探索します。${esc(S.names[0])}さんから始めます。` : `ここからは2人で画面を見て大丈夫です。${esc(S.names[0])}さんから交代で、相手の迷宮を進みます。`}</p>
+    <button class="main" data-act="handgo">探索を始める</button></section>`;
+  const nx = esc(S.names[1]);
+  return `<section class="hand"><div class="big">${SP.hero}</div><h1>${nx}さんに渡してください</h1>
+    <p class="sub">${esc(S.names[0])}さんの迷宮ができました。次は${nx}さんが迷宮を作ります。${esc(S.names[0])}さんは画面を見ないでください。</p>
+    <button class="main" data-act="handgo">${nx}です。迷宮づくりを始める</button></section>`;
+}
+function vPlay() {
+  const p = S.cur, e = S.exp[p], d = S.dun[1 - p], cpuTurn = waiting(p), on = S.vs === 'online';
+  const mine = on ? S.exp[S.net.me] : null;
+  const chips = [0, 1].map(q => {
+    const x = S.exp[q];
+    return `<div class="chip ${q === p ? 'on' : ''}"><b>${esc(S.names[q])}</b><span class="big">${score(x)}</span>
+      <span>減点　・　手番 ${x.turns}　・　${x.won ? (S.lv === 1 ? 'ボス到着！' : 'ボス撃破！') : x.timeout ? '打ち切り' : x.rest ? '1回休み' : '探索中'}</span>
+      <span class="keys">${KEYS.map(k => `<i class="${x.it[k] ? '' : 'no'}" title="${IT[k].n}">${SP[k]}</i>`).join('')}</span></div>`;
+  }).join('');
+  const dp = k => { const n = nb(e.fl, e.i, k); return `<button data-dir="${k}" ${n < 0 || cpuTurn ? 'disabled' : ''} aria-label="${DIRS[k][3]}へ">${DIRS[k][2]}<small>${n < 0 ? '' : nm(e.fl, n)}</small></button>`; };
+  const items = [...KEYS, ...USE].map(k => `<div class="it ${e.it[k] ? '' : 'no'}">${SP[k]}<span>${IT[k].n}${USE.includes(k) ? ` ×${e.it[k]}` : ''}</span></div>`).join('');
+  return `<div class="wrap">
+    <div class="bar"><h2 class="px">ブラインド・ダンジョン</h2><button data-act="reset">最初から</button></div>
+    <div class="chips">${chips}</div>
+    <p class="last" aria-live="polite">${S.last ? esc(S.last) : 'スタート地点とボスの位置だけがわかっています。赤く光る隣のマスを選んで進みましょう。'}</p>
+    <div class="pgrid">
+      <section><h2>${esc(S.names[p])}の番<small>${esc(S.names[1 - p])}の迷宮・${e.fl ? '地下室' : '1階'}</small></h2>${board(d, e.fl, cpuTurn ? 'watch' : 'play', e)}</section>
+      <aside class="panel">
+        <div class="dpad"><span></span>${dp(0)}<span></span>${dp(2)}<span class="dc">${SP.hero}</span>${dp(3)}<span></span>${dp(1)}<span></span></div>
+        <p>現在地 <b>${nm(e.fl, e.i)}</b>　強さ <b>${str(e)}</b></p>
+        <div class="items">${items}</div>
+        ${cpuTurn ? `<p class="note">${isCpu(p) ? 'CPU' : esc(S.names[p]) + 'さん'}が${esc(S.names[1 - p])}さんの迷宮を探索中です…</p>` : ''}
+        ${on && !S.net.oppSeen ? '<p class="note">相手の画面とつながっていません。相手がページを開いているか確かめてください。</p>' : ''}
+        ${on && S.net.err ? `<p class="note">${esc(S.net.err)}</p>` : ''}
+        ${e.it.map && !cpuTurn ? '<button data-act="useMap">地図のかけらを使う（手番は使わない）</button>' : ''}
+        ${S.msg2 ? `<p class="note">${esc(S.msg2)}</p>` : ''}
+        <p class="hint">${S.mode === 'cont' ? '壁にぶつかるか、戦闘や落とし穴があると交代です。' : '1マス進むごとに交代です。'}矢印キーでも動けます。負けたモンスターには、次から強さ+1で挑めます。</p>
+        ${!cpuTurn && !e.done ? '<button data-act="give">どうしても進めないときは、あきらめる（減点+10）</button>' : ''}
+        ${on && mine && mine.done && !S.exp[1 - S.net.me].done ? '<p class="note">あなたの探索は終わりました。相手の探索を見守りましょう。</p>' : ''}
+      </aside>
+    </div></div>`;
+}
+function vResult() {
+  const sc = [0, 1].map(q => score(S.exp[q]));
+  const w = sc[0] !== sc[1] ? (sc[0] < sc[1] ? 0 : 1) : S.exp[0].turns === S.exp[1].turns ? -1 : S.exp[0].turns < S.exp[1].turns ? 0 : 1;
+  const card = q => {
+    const x = S.exp[q];
+    return `<div class="chip ${q === w ? 'on' : ''}"><b>${esc(S.names[q])}</b><span class="big">${sc[q]}</span>
+      <dl class="count"><dt>壁にぶつかった</dt><dd>${x.walls}</dd><dt>戦闘で負けた</dt><dd>${x.loss}</dd>
+      <dt>倒せなかったモンスター</dt><dd>${Object.keys(x.lost).length}</dd><dt>打ち切り</dt><dd>${x.timeout ? 10 : 0}</dd><dt>手番</dt><dd>${x.turns}</dd></dl></div>`;
+  };
+  const maps = [0, 1].map(q => `<section><h2>${esc(S.names[1 - q])}の迷宮<small>${esc(S.names[q])}の足あと</small></h2>
+    ${S.vs === 'cpu' && q === 0 && S.cpuNote ? `<p class="note">${PERS[S.pers].n}CPUの作戦：${esc(S.cpuNote)}</p>` : ''}
+    <h3>1階</h3>${board(S.dun[1 - q], 0, 'reveal', S.exp[q])}<h3>地下室</h3>${board(S.dun[1 - q], 1, 'reveal', S.exp[q])}${linksOf(S.dun[1 - q])}</section>`).join('');
+  return `<div class="wrap">
+    <div class="bar"><h2 class="px">答え合わせ</h2></div>
+    <h1>${w < 0 ? '引き分け！' : esc(S.names[w]) + 'の勝ち！'}</h1>
+    <p class="sub">減点の少ない人が勝ち。同点なら手番の少ない人が勝ちです。濃い色のマスが通った道です。</p>
+    <div class="chips">${card(0)}${card(1)}</div>
+    <div class="reveal">${maps}</div>
+    ${S.vs === 'online' && S.net.oppRound > S.net.round ? `<p class="note">${esc(S.names[1 - S.net.me])}さんは、もう次の迷宮を作り始めています。</p>` : ''}
+    <div class="row"><button class="main" data-act="again">同じ2人でもう一度</button><button data-act="title">タイトルへ</button></div>
+  </div>`;
+}
+function vModal() {
+  if (ui === 'reset') return `<div class="modal" role="dialog" aria-modal="true"><div class="box"><h2>最初からやり直しますか？</h2><p>${S.vs === 'online' ? '部屋から抜けます。相手の画面も止まります。' : '作った迷宮と進み具合は消えます。'}</p>
+    <div class="row"><button class="main" data-act="title">やり直す</button><button data-act="close">やめる</button></div></div></div>`;
+  if (ui === 'give') return `<div class="modal" role="dialog" aria-modal="true"><div class="box"><h2>探索をあきらめますか？</h2><p>減点+10で、あなたの探索はここで終わります。どうしても先に進めないときに使ってください。</p>
+    <div class="row"><button class="main" data-act="giveYes">あきらめる</button><button data-act="close">続ける</button></div></div></div>`;
+  const M = S.modal;
+  if (!M) return '';
+  const e = S.exp[S.cur];
+  let h = '';
+  if (M.k === 'chest') h = `<div class="big">${SP.chest}</div><h2>宝箱だ</h2><p>開けますか？ 開けずに通り過ぎて、あとで戻ってきてもかまいません。</p>
+    <div class="row"><button class="main" data-act="open">開ける</button><button data-act="skip">開けずに進む</button></div>`;
+  if (M.k === 'bt') {
+    const me = power(e, M.n), xp = xpOf(e, M.n);
+    h = `${M.note ? `<h2 class="lose">${M.note}</h2>` : ''}<div class="vs"><div>${SP.hero}<b>${esc(S.names[S.cur])}</b><span>強さ ${me}${xp ? `（経験+${xp}）` : ''}</span></div><span class="px">VS</span><div>${SP[M.m]}<b>${M.fn}</b><span>強さ ${M.fs}</span></div></div>`;
+    if (M.ph === 0) h += `<p>強さ＋サイコロ1個で比べます。同点なら、仕掛けたあなたの勝ちです。</p>
+      <div class="row"><button class="main" data-act="fight">サイコロを振る</button>${e.it.smoke ? `<button data-act="flee">けむり玉で逃げる（残り${e.it.smoke}）</button>` : ''}</div>`;
+    else h += `<div class="vs"><div>${die(M.a)}<span>${me}＋${M.a}＝${me + M.a}</span></div><span></span><div>${die(M.b)}<span>${M.fs}＋${M.b}＝${M.fs + M.b}</span></div></div>
+      <h2 class="${M.win ? 'win' : 'lose'}">${M.win ? '勝った！' : '負けた…（減点+1、1回休み）'}</h2>
+      <div class="row">${!M.win && e.it.potion ? `<button data-act="reroll">いやしの薬で振り直す（残り${e.it.potion}）</button>` : ''}<button class="main" data-act="finish">${M.win ? '進む' : '引き下がる'}</button></div>`;
+  }
+  if (S.scr === 'play' && waiting(S.cur)) h = h.replace(/<button /g, '<button disabled ') + `<p class="hint">${isCpu(S.cur) ? 'CPU' : esc(S.names[S.cur]) + 'さん'}が選んでいます…</p>`;
+  return `<div class="modal" role="dialog" aria-modal="true"><div class="box">${h}</div></div>`;
+}
+function render() {
+  const v = {title:vTitle, build:vBuild, hand:vHand, play:vPlay, result:vResult, lobby:vLobby, wait:vWait}[S.scr] || vTitle;
+  $app.innerHTML = v() + vModal();
+  const mb = $app.querySelector('.modal button:not([disabled])');
+  if (mb) mb.focus();
+  if (!window.__bdNoStore) try { localStorage.setItem('blind-dungeon-v1', JSON.stringify(S)); } catch (err) {}
+  cpuSchedule();
+}
+
+const ACT = {
+  go() {
+    S.names = S.names.map((n, i) => n.trim() || `プレイヤー${i + 1}`);
+    if (S.vs === 'online') { const {lv, mode, vs} = S, me = S.names[0]; Object.assign(S, fresh([me, '相手']), {scr:'lobby', lv, mode, vs, net:null}); return render(); }
+    if (S.vs === 'cpu') S.names[1] = `CPU（${PERS[S.pers].n}・${CPU[S.cpu].n}）`;
+    const {lv, mode, vs, cpu, pers} = S; Object.assign(S, fresh(S.names), {scr:'build', lv, mode, vs, cpu, pers}); render();
+  },
+  auto() { S.dun[S.bld] = gen(); S.pend = null; S.msg = 'おまかせで迷宮を作りました。自由に手直しできます'; render(); },
+  clearAll() { S.dun[S.bld] = blankD(); S.pend = null; S.msg = ''; render(); },
+  done() {
+    if (check(S.dun[S.bld]).length) return;
+    if (S.vs === 'online') { S.net.ready = true; S.net.err = ''; S.scr = 'wait'; S.pend = null; S.msg = ''; netPush(); if (S.net.oppDun) { S.dun[1 - S.net.me] = S.net.oppDun; startPlay(); } return render(); }
+    if (S.vs === 'cpu') { S.dun[1] = genCpu(); S.cpuNote = S.dun[1].note || ''; }
+    S.hand = S.bld === 0 && S.vs !== 'cpu' ? 1 : 'play'; S.scr = 'hand'; S.pend = null; S.msg = ''; render();
+  },
+  handgo() { if (S.hand === 'play') startPlay(); else { S.bld = 1; S.scr = 'build'; S.tool = 'wall'; } render(); },
+  fight() { act({k:'fight', a:d6(), b:d6()}); },
+  reroll() { act({k:'reroll', a:d6()}); },
+  flee() { act({k:'flee'}); },
+  finish() { act({k:'finish', g:rnd(DROPS)}); },
+  open() { act({k:'open'}); },
+  skip() { act({k:'skip'}); },
+  useMap() { act({k:'map'}); },
+  give() { ui = 'give'; render(); },
+  giveYes() { ui = ''; act({k:'give'}); },
+  goInvite() {
+    const me = (S.names[0] || '').trim() || 'プレイヤー2';
+    Object.assign(S, fresh(['相手', me]), {scr:'lobby', vs:'online', lv:S.lv, mode:S.mode});
+    S.net = {me:1, code:inviteCode, round:0, log:[], applied:0, ready:false, oppDun:null, oppSeen:false, err:''}; render(); netStart();
+  },
+  copyLink() {
+    const u = inviteUrl();
+    (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => { S.msg = 'コピーしました。LINEやメッセージで相手に送ってください。'; render(); }, () => { S.msg = '自動でコピーできませんでした。上のリンクを長押しでコピーしてください。'; render(); });
+  },
+  shareLink() { navigator.share({title:'ブラインド・ダンジョン', text:'ブラインド・ダンジョンで対戦しよう（部屋 ' + S.net.code + '）', url:inviteUrl()}).catch(() => {}); },
+  host() { S.net = {me:0, code:String(1000 + Math.floor(Math.random() * 9000)), round:0, log:[], applied:0, ready:false, oppDun:null, oppSeen:false, err:''}; render(); netStart(); },
+  joinRoom() {
+    const el = document.getElementById('code'), c = el ? el.value.trim() : '';
+    if (!/^[0-9]{4}$/.test(c)) { S.msg = '4けたの数字を入れてください'; return render(); }
+    S.msg = ''; S.names = ['相手', S.names[0]];
+    S.net = {me:1, code:c, round:0, log:[], applied:0, ready:false, oppDun:null, oppSeen:false, err:''}; render(); netStart();
+  },
+  unready() { S.net.ready = false; S.scr = 'build'; netPush(); render(); },
+  again() {
+    if (S.vs === 'online') {
+      const n = S.net; Object.assign(S, {dun:[blankD(), blankD()], exp:[blankE(), blankE()], scr:'build', bld:n.me, modal:null, last:'', msg2:'', pend:null, msg:''});
+      Object.assign(n, {round:n.round + 1, log:[], applied:0, ready:false, oppDun:null, err:''}); netPush(); return render();
+    }
+    const {lv, mode, vs, cpu, pers} = S; Object.assign(S, fresh(S.names), {scr:'build', lv, mode, vs, cpu, pers}); render(); },
+  reset() { ui = 'reset'; render(); },
+  title() { ui = ''; netLeave(); clearTimeout(cpuTimer); cpuTimer = null; if (S.vs === 'online' && S.net && S.net.me === 1) S.names = [S.names[1], 'プレイヤー2']; const {lv, mode, vs, cpu, pers} = S; S = Object.assign(fresh(S.names), {lv, mode, vs, cpu, pers}); render(); },
+  close() { ui = ''; render(); }
+};
+
+$app.addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.dataset.dir !== undefined) return act({k:'move', d:+b.dataset.dir});
+  if (b.dataset.f !== undefined) { place(+b.dataset.f, +b.dataset.i); return render(); }
+  if (b.dataset.tool) { S.tool = b.dataset.tool; S.pend = null; S.msg = ''; return render(); }
+  const fn = ACT[b.dataset.act];
+  if (fn) fn();
+});
+$app.addEventListener('change', ev => {
+  if (ev.target.id === 'selMon') { S.mon = ev.target.value; S.tool = 'mon'; S.pend = null; render(); }
+  if (ev.target.id === 'selChest') { S.chest = ev.target.value; S.tool = 'chest'; S.pend = null; render(); }
+  if (ev.target.id === 'lv') S.lv = +ev.target.value;
+  if (ev.target.id === 'mode') S.mode = ev.target.value;
+  if (ev.target.id === 'vs') { S.vs = ev.target.value; if (S.vs === 'human' && S.names[1].startsWith('CPU')) S.names[1] = 'プレイヤー2'; render(); }
+  if (ev.target.id === 'cpu') S.cpu = ev.target.value;
+  if (ev.target.id === 'pers') S.pers = ev.target.value;
+});
+$app.addEventListener('input', ev => {
+  const m = /^n([01])$/.exec(ev.target.id);
+  if (m) S.names[+m[1]] = ev.target.value;
+});
+document.addEventListener('keydown', ev => {
+  if (S.scr !== 'play' || S.modal || ui || waiting(S.cur)) return;
+  const k = {ArrowUp:0, ArrowDown:1, ArrowLeft:2, ArrowRight:3}[ev.key];
+  if (k !== undefined) { ev.preventDefault(); act({k:'move', d:k}); }
+});
+
+const boot = data => {
+  if (data && data.scr) S = Object.assign(fresh(), data);
+  else if (!window.__bdNoStore) { try { const s = JSON.parse(localStorage.getItem('blind-dungeon-v1') || 'null'); if (s && s.scr) S = Object.assign(fresh(), s); } catch (err) {} }
+  if (S.vs === 'online' && S.net && S.scr !== 'title') netStart();
+  render();
+};
+window.claude?.hot?.snapshot(() => S);
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
