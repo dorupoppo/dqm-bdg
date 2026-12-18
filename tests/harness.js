@@ -73,19 +73,26 @@ let front = null;
 async function toFront(pg) { if (front !== pg) { await pg.bringToFront(); front = pg; } }
 
 // 結果画面まで遊ばせる。pages を順に見て、操作できる画面があれば1手進める
-async function playToResult(pages, r, { maxActions = 4000, maxMs = 240000 } = {}) {
+// 上限は「止まってしまった」ことを見つけるためのもの。長いゲームでも余裕があるよう大きめにしてある
+async function playToResult(pages, r, { maxActions = 8000, maxMs = 480000, stallMs = 20000 } = {}) {
   const t0 = Date.now();
-  let acts = 0;
+  let acts = 0, lastOk = Date.now();
   while (acts < maxActions && Date.now() - t0 < maxMs) {
     let all = true;
     for (const pg of pages) if (!(await atResult(pg))) all = false;
     if (all) return { done: true, acts };
+    if (Date.now() - lastOk > stallMs) {
+      // どの画面でも操作できないまま時間が過ぎた：各画面の状態を添えて知らせる
+      const dump = [];
+      for (const pg of pages) dump.push(await pg.evaluate(() => { const S = window.__bd.state(); return { scr: S.scr, cur: S.cur, me: S.net && S.net.me, modal: S.modal && S.modal.k, done: S.exp.map(e => e.done), err: S.net && S.net.err, buttons: document.querySelectorAll('.ctl button:not([disabled]), .board button.adj, .modal button:not([disabled])').length }; }).catch(e => 'read failed: ' + e.message));
+      return { done: false, acts, stalled: JSON.stringify(dump) };
+    }
     let moved = false;
     for (const pg of pages) {
       const m = await pg.$('.modal button.main:not([disabled])');
-      if (m) { await toFront(pg); if (await clickSafe(m)) { moved = true; acts++; } break; }
+      if (m) { await toFront(pg); if (await clickSafe(m)) { moved = true; acts++; lastOk = Date.now(); } break; }
       const l = await pickButtons(pg, r);
-      if (l.length) { await toFront(pg); if (await clickSafe(l[Math.floor(r() * l.length)])) { moved = true; acts++; } break; }
+      if (l.length) { await toFront(pg); if (await clickSafe(l[Math.floor(r() * l.length)])) { moved = true; acts++; lastOk = Date.now(); } break; }
     }
     if (!moved) await pages[0].waitForTimeout(40);
   }

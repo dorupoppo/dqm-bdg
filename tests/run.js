@@ -1,8 +1,13 @@
-// 使い方： node run.js           … 通常のテスト（数分）
-//         node run.js bench     … CPU同士の対戦の平均値を出すだけ（合否なし）
-//         SEED=12345 node run.js … 失敗したときに表示された種で再現する
-//         ONLY=hotseat node run.js … 名前を指定して1つだけ実行
+// 使い方： npm test                        … 通常のテスト（7分ほど）
+//         npm run bench                   … CPU同士の対戦の平均値を出すだけ（合否なし）
+//         npm test -- seed=12345          … 失敗したときに表示された種で再現する
+//         npm test -- only=hotseat,cpu    … 名前を指定して実行
+//         npm run bench -- games=10       … bench の試合数
+//         （環境変数 SEED / ONLY / GAMES / PW_CHROMIUM でも指定できる）
 const H = require('./harness');
+const ARG = Object.fromEntries(process.argv.slice(2).filter(a => a.includes('=')).map(a => [a.split('=')[0].toLowerCase(), a.slice(a.indexOf('=') + 1)]));
+const opt = k => ARG[k] ?? process.env[k.toUpperCase()];
+if (ARG.chromium) process.env.PW_CHROMIUM = ARG.chromium;
 
 const TESTS = {
   // 1台を交代で使う対戦が最後まで終わる
@@ -11,6 +16,7 @@ const TESTS = {
     const pg = await H.openPage(ctx, t.srv, { seed: t.seed });
     await H.setupLocal(pg, { vs: 'human', lv: '3', mode: 'cont' });
     const r = await H.playToResult([pg], H.rng(t.seed));
+    if (r.stalled) t.ok(false, '操作できないまま止まった: ' + r.stalled);
     t.ok(r.done, `結果画面まで進む（${r.acts}手）`);
     t.noErrors(pg);
     await ctx.close();
@@ -30,13 +36,14 @@ const TESTS = {
     await ctx.close();
   },
 
-  // 2台対戦（代役の room）：最後の状態が一致し、presence が4KiBを超えない
+  // 2台対戦（代役の room・1マスずつ交代）：最後の状態が一致し、presence が4KiBを超えない
   async onlineMock(t) {
     const ctx = await t.browser.newContext();
     const A = await H.openPage(ctx, t.srv, { seed: t.seed, mock: true });
     const B = await H.openPage(ctx, t.srv, { seed: t.seed + 1, mock: true });
-    await H.setupOnline(A, B);
+    await H.setupOnline(A, B, { mode: 'step' });   // PeerJS 側は「続けて進む」。両方の手番ルールを毎回どちらかで通す
     const r = await H.playToResult([A, B], H.rng(t.seed));
+    if (r.stalled) t.ok(false, '操作できないまま止まった: ' + r.stalled);
     t.ok(r.done, `2台とも結果画面まで進む（${r.acts}手）`);
     await t.sameState(A, B);
     for (const pg of [A, B]) {
@@ -56,6 +63,7 @@ const TESTS = {
     const r1 = await H.playToResult([A, B], H.rng(t.seed), { maxActions: 40 });
     await B.reload(); await B.waitForSelector('.ctl, h2.px', { timeout: 20000 });
     const r2 = await H.playToResult([A, B], H.rng(t.seed + 7));
+    if (r2.stalled) t.ok(false, '操作できないまま止まった: ' + r2.stalled);
     t.ok(r2.done, `開き直したあとも結果画面まで進む（${r1.acts + r2.acts}手）`);
     await t.sameState(A, B);
     t.noErrors(A); t.noErrors(B);
@@ -165,7 +173,7 @@ const TESTS = {
 
 // CPU同士の対戦の平均（合否なし）
 async function bench(browser, srv, seed) {
-  const games = +(process.env.GAMES || 6);
+  const games = +(opt('games') || 6);
   for (const [lv, mode] of [['3', 'cont'], ['3', 'step'], ['2', 'cont'], ['1', 'cont']]) for (const cpu of ['weak', 'normal', 'strong']) {
     const sc = [], turns = []; let to = 0;
     for (let g = 0; g < games; g++) {
@@ -184,12 +192,12 @@ async function bench(browser, srv, seed) {
 }
 
 (async () => {
-  const seed = +(process.env.SEED || Math.floor(Math.random() * 1e9));
+  const seed = +(opt('seed') || Math.floor(Math.random() * 1e9));
   const srv = await H.startServers(), browser = await H.launch();
   console.log(`種（SEED）: ${seed}`);
   try {
-    if (process.argv[2] === 'bench') return await bench(browser, srv, seed);
-    const names = process.env.ONLY ? process.env.ONLY.split(',') : Object.keys(TESTS);
+    if (process.argv.includes('bench')) return await bench(browser, srv, seed);
+    const names = opt('only') ? opt('only').split(',') : Object.keys(TESTS);
     let failed = 0;
     for (const name of names) {
       const fails = [], passes = [];
@@ -212,7 +220,7 @@ async function bench(browser, srv, seed) {
       for (const m of fails) console.log('    だめ ' + m);
       if (fails.length) failed++;
     }
-    if (failed) { console.log(`\n${failed}件失敗。同じ条件で再現するには： SEED=${seed} npm test`); process.exitCode = 1; }
+    if (failed) { console.log(`\n${failed}件失敗。同じ条件で再現するには： npm test -- seed=${seed}${opt('only') ? ' only=' + opt('only') : ''}`); process.exitCode = 1; }
     else console.log('\nすべて成功');
   } finally {
     await browser.close(); await srv.close();
