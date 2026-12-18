@@ -694,7 +694,10 @@ const inviteCode = (() => { try { const c = new URLSearchParams(location.search)
 function netPhase() { return S.scr === 'lobby' ? 'lobby' : S.scr === 'build' ? 'build' : 'ready'; }
 function netPush() {
   if (!groom || S.vs !== 'online') return;
-  const n = S.net, log = n.log.slice(-200);
+  // presence は全体で4KiBまで。迷宮の分を残すため、行動の記録は新しいものから約2.5KB分だけ送る
+  const n = S.net, log = [];
+  let bytes = 0;
+  for (let k = n.log.length - 1; k >= 0 && log.length < 200; k--) { bytes += n.log[k].length + 3; if (bytes > 2500) break; log.unshift(n.log[k]); }
   groom.presence({bd: {v:PROTO, g:n.code, r:n.round, s:n.me, nm:S.names[n.me], lv:S.lv, mode:S.mode, ph:netPhase(),
     dun: n.ready ? encD(S.dun[n.me]) : null, b: n.log.length - log.length, a: log}}).catch(() => {});
 }
@@ -1284,9 +1287,9 @@ function vPlay() {
       <section><h2>${esc(S.names[p])}の番<small>${esc(S.names[1 - p])}の迷宮・${e.fl ? '地下室' : '1階'}</small></h2>
         <div class="stage" id="stage"><svg id="v3d" viewBox="0 0 320 240" role="img" aria-label="${esc(S.names[p])}から見た迷宮">${view3d(e, d)}</svg></div>
         <div class="ctl" role="group" aria-label="移動">
-          <button data-turn="L" ${off} aria-label="左を向く">↶ 左を向く</button>
+          <button data-turn="L" ${off} aria-label="左を向く">↶ 左向き</button>
           <button class="go" data-step="F" ${stepOff('F')} aria-label="前へ進む">▲ 前へ</button>
-          <button data-turn="R" ${off} aria-label="右を向く">右を向く ↷</button>
+          <button data-turn="R" ${off} aria-label="右を向く">右向き ↷</button>
           <button data-step="L" ${stepOff('L')} aria-label="向きを変えずに左へ">◀ 左へ</button>
           <button data-step="B" ${stepOff('B')} aria-label="向きを変えずに後ろへ">▼ 後ろへ</button>
           <button data-step="R" ${stepOff('R')} aria-label="向きを変えずに右へ">右へ ▶</button>
