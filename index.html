@@ -89,7 +89,22 @@ button.c:hover{box-shadow:inset 0 0 0 2px var(--gold)}
 .stage{position:relative;border-radius:12px;overflow:hidden;background:#07050a;width:100%;max-width:640px}
 .stage svg{width:100%;height:auto;display:block}
 .stage .ghost{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transform-origin:50% 55%}
-.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:640px;margin-top:10px}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:640px}
+/* 2列のとき（タブレット・パソコン）：3D画面は画面の高さに収まる大きさにする */
+@media(min-width:821px){
+  .stage{max-width:min(640px,calc((100vh - 230px) * 4 / 3));max-width:min(640px,calc((100svh - 230px) * 4 / 3))}
+}
+/* スマホ：ボタンの文字が折り返さないよう、余白と文字を少し小さく */
+@media(max-width:480px){.ctl{gap:6px}.ctl button{padding:4px 2px;font-size:15px;min-height:52px}.ctl .u{min-height:42px}}
+/* 横長で縦が短い画面（iPadの横向きなど）：上の成績欄を1行にまとめる */
+@media(min-width:821px) and (max-height:980px){
+  .wrap{gap:10px;padding-top:10px}
+  .bar h2{font-size:22px}
+  .chip{grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:4px 14px;padding:6px 14px}
+  .chip .big{font-size:26px}
+  .last{padding:8px 14px;min-height:0}
+  .pgrid h2{font-size:21px}
+}
 .ctl .u{grid-column:1/-1;min-height:44px;font-size:15px}
 .face{position:absolute;inset:0;transform:rotate(var(--r));pointer-events:none}
 .face::before{content:'';position:absolute;left:50%;top:-3px;transform:translateX(-50%);border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid var(--gold);filter:drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1px #000)}
@@ -1296,6 +1311,8 @@ function vPlay() {
     <div class="pgrid">
       <section><h2>${esc(S.names[p])}の番<small>${esc(S.names[1 - p])}の迷宮・${e.fl ? '地下室' : '1階'}</small></h2>
         <div class="stage" id="stage"><svg id="v3d" viewBox="0 0 320 240" role="img" aria-label="${esc(S.names[p])}から見た迷宮">${view3d(e, d)}</svg></div>
+      </section>
+      <aside class="panel">
         <div class="ctl" role="group" aria-label="移動">
           <button data-turn="L" ${off} aria-label="左を向く">↶ 左向き</button>
           <button class="go" data-step="F" ${stepOff('F')} aria-label="前へ進む">▲ 前へ</button>
@@ -1305,8 +1322,6 @@ function vPlay() {
           <button data-step="R" ${stepOff('R')} aria-label="向きを変えずに右へ">右へ ▶</button>
           <button class="u" data-turn="B" ${off} aria-label="振り返る">振り返る</button>
         </div>
-      </section>
-      <aside class="panel">
         <div class="map"><p class="hint">地図：矢印が向き。隣のマスで1歩、通ったことのあるマスを選ぶとそこまで歩きます${S.mode === 'step' ? '（このルールでは1歩進むと交代）' : ''}</p>${board(d, e.fl, cpuTurn ? 'watch' : 'play', e)}</div>
         <p>現在地 <b>${nm(e.fl, e.i)}</b>　強さ <b>${str(e)}</b></p>
         <div class="items">${items}</div>

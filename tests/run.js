@@ -149,6 +149,23 @@ const TESTS = {
     await ctx.close();
   },
 
+  // 画面の大きさごとに、移動ボタンが画面内に収まり、横にはみ出さない（iPad の横向きでボタンが見切れていたため）
+  async layout(t) {
+    const sizes = [[1180, 740, 'iPad 横（Safari）', true], [1133, 660, '小さめの iPad 横', true], [1366, 950, '大きい iPad 横', true], [820, 1100, 'iPad 縦', false], [390, 844, 'スマホ縦', false]];
+    for (const [w, h, label, mustFit] of sizes) {
+      const ctx = await t.browser.newContext({ viewport: { width: w, height: h } });
+      const pg = await H.openPage(ctx, t.srv, { seed: t.seed, size: { width: w, height: h } });
+      await H.setupLocal(pg, { vs: 'cpu' });
+      const m = await pg.evaluate(() => ({ ctlBottom: document.querySelector('.ctl').getBoundingClientRect().bottom, sw: document.documentElement.scrollWidth,
+        tallest: Math.max(...[...document.querySelectorAll('.ctl button:not(.u)')].map(b => b.getBoundingClientRect().height)) }));
+      if (mustFit) t.ok(m.ctlBottom <= h, `${label} ${w}×${h}：移動ボタンが画面内に収まる（下端 ${Math.round(m.ctlBottom)}）`);
+      t.ok(m.sw <= w, `${label}：横にはみ出さない`);
+      t.ok(m.tallest <= 64, `${label}：ボタンの文字が折り返さない（高さ ${Math.round(m.tallest)}）`);
+      t.noErrors(pg);
+      await ctx.close();
+    }
+  },
+
   // 自動生成と性格づけの迷宮が、ルールチェックを通り、ニセバコが2個以内
   async generator(t) {
     const ctx = await t.browser.newContext();
